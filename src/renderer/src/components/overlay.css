@@ -1,0 +1,33 @@
+.toasts { position: fixed; right: 16px; bottom: calc(var(--statusbar-h) + 12px); z-index: 2000; display: flex; flex-direction: column; gap: 8px; width: 360px; pointer-events: none; }
+.toast {
+  pointer-events: auto; display: flex; gap: 10px; align-items: flex-start; padding: 11px 12px;
+  background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--info); border-radius: 8px; box-shadow: var(--shadow-2);
+  animation: pop-in 0.16s ease-out;
+}
+.toast.success { border-left-color: var(--accent); }
+.toast.warn { border-left-color: var(--warn); }
+.toast.error { border-left-color: var(--danger); }
+.toast-icon { flex: none; margin-top: 1px; color: var(--info-fg); }
+.toast.success .toast-icon { color: var(--accent-fg); }
+.toast.warn .toast-icon { color: var(--warn-fg); }
+.toast.error .toast-icon { color: var(--danger-fg); }
+.toast-body { flex: 1; min-width: 0; }
+.toast-title { font-weight: 700; margin-bottom: 2px; }
+.toast-msg { color: var(--text-2); line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; user-select: text; }
+
+.ctx-menu {
+  position: fixed; z-index: 3000; min-width: 190px; padding: 5px; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow-2); animation: fade-in 0.08s;
+}
+.ctx-item { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: var(--text); cursor: pointer; text-align: left; white-space: nowrap; }
+.ctx-item:hover:not(:disabled) { background: var(--surface-2); }
+.ctx-item:disabled { color: var(--text-3); cursor: default; }
+.ctx-item.danger { color: var(--danger-fg); }
+.ctx-item .hint { margin-left: auto; color: var(--text-3); font-size: 0.85rem; padding-left: 16px; }
+.ctx-sep { height: 1px; background: var(--border-subtle); margin: 4px 2px; }
+
+.popover {
+  position: fixed; z-index: 2500; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow-2); padding: 8px;
+  animation: fade-in 0.08s; max-height: 70vh; overflow: auto;
+}
+.tooltip-box { position: fixed; z-index: 4000; pointer-events: none; background: var(--tb-bg-2); color: var(--tb-text); padding: 6px 9px; border-radius: 6px; font-size: 0.9rem; max-width: 420px; line-height: 1.45; box-shadow: var(--shadow-2); white-space: pre-line; }

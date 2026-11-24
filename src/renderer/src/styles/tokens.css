@@ -1,0 +1,121 @@
+/* 디자인 토큰 — 색은 이 변수로만 쓴다 (2장 화면 색상과 테마) */
+@import 'pretendard/dist/web/variable/pretendardvariable.css';
+
+:root {
+  --font: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: 'Pretendard Variable', Pretendard, ui-monospace, monospace;
+
+  /* 크기 */
+  --titlebar-h: 56px;
+  --toolbar-h: 48px;
+  --statusbar-h: 32px;
+  --row-h: 32px;
+  --radius-s: 4px;
+  --radius: 6px;
+  --radius-l: 10px;
+
+  /* 공통 색 (두 모드 같음) */
+  --tb-bg: #2b2d31;
+  --tb-bg-2: #232428;
+  --tb-text: #f2f3f5;
+  --tb-text-2: #b5bac1;
+  --tb-hover: rgba(255, 255, 255, 0.07);
+  --tb-active: rgba(3, 199, 90, 0.16);
+  --accent: #03c75a;
+  --accent-hover: #02b351;
+  --accent-press: #029c47;
+  /* 녹색 버튼 위 글자: 대비 9:1 이상 */
+  --on-accent: #04170c;
+  --info: #3b82f6;
+  --on-info: #ffffff;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.18);
+  --shadow-2: 0 8px 28px rgba(0, 0, 0, 0.35);
+  --focus-ring: 0 0 0 2px rgba(3, 199, 90, 0.55);
+}
+
+/* ── 다크 ── */
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #313338;
+  --surface: #383a40;
+  --surface-2: #404249;
+  --surface-3: #4a4c54;
+  --surface-sunken: #2e3035;
+  --border: #4a4d55;
+  --border-subtle: #3f4148;
+  --text: #f2f3f5;
+  --text-2: #b5bac1;
+  --text-3: #9aa0a8;
+  --accent-fg: #2ed47a;
+  --accent-tint: rgba(3, 199, 90, 0.14);
+  --danger: #f2545b;
+  --danger-fg: #ff7a80;
+  --danger-tint: rgba(242, 84, 91, 0.16);
+  --danger-row: rgba(242, 84, 91, 0.11);
+  --on-danger: #ffffff;
+  --warn: #f5a623;
+  --warn-fg: #ffb94a;
+  --warn-tint: rgba(245, 166, 35, 0.16);
+  --info-fg: #7fb0ff;
+  --info-tint: rgba(59, 130, 246, 0.18);
+  --row-hover: rgba(255, 255, 255, 0.035);
+  --row-selected: rgba(3, 199, 90, 0.12);
+  --row-group-line: rgba(255, 255, 255, 0.05);
+  --input-bg: #2b2d31;
+  --scrollbar: #55585f;
+  --weekend-sat: #7fb0ff;
+  --weekend-sun: #ff7a80;
+  --chart-grid: rgba(255, 255, 255, 0.07);
+  --chart-text: #b5bac1;
+  --chart-bar: #03c75a;
+  --chart-bar-soft: rgba(3, 199, 90, 0.38);
+  --chart-line: #7fb0ff;
+}
+
+/* ── 라이트 ── */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f3f4f6;
+  --surface: #ffffff;
+  --surface-2: #f2f4f7;
+  --surface-3: #e7eaee;
+  --surface-sunken: #eceef1;
+  --border: #d9dde3;
+  --border-subtle: #e6e9ed;
+  --text: #1d2024;
+  --text-2: #565d68;
+  --text-3: #69707b;
+  --accent-fg: #02803b;
+  --accent-tint: rgba(3, 199, 90, 0.12);
+  --danger: #d23a42;
+  --danger-fg: #c12f37;
+  --danger-tint: rgba(210, 58, 66, 0.12);
+  --danger-row: rgba(210, 58, 66, 0.07);
+  --on-danger: #ffffff;
+  --warn: #e08a00;
+  --warn-fg: #a35f00;
+  --warn-tint: rgba(224, 138, 0, 0.14);
+  --info-fg: #1f5fcc;
+  --info-tint: rgba(59, 130, 246, 0.12);
+  --row-hover: rgba(15, 23, 42, 0.035);
+  --row-selected: rgba(3, 199, 90, 0.1);
+  --row-group-line: rgba(15, 23, 42, 0.06);
+  --input-bg: #ffffff;
+  --scrollbar: #c3c8cf;
+  --weekend-sat: #1f5fcc;
+  --weekend-sun: #c12f37;
+  --chart-grid: rgba(15, 23, 42, 0.07);
+  --chart-text: #565d68;
+  --chart-bar: #03c75a;
+  --chart-bar-soft: rgba(3, 199, 90, 0.35);
+  --chart-line: #2f6fe0;
+  --shadow-2: 0 8px 28px rgba(15, 23, 42, 0.18);
+}
+
+/* 글자 크기 (환경설정 > 화면) */
+:root[data-font='small'] { font-size: 12px; }
+:root[data-font='normal'] { font-size: 13px; }
+:root[data-font='large'] { font-size: 14.5px; }
+:root[data-font='large'] { --row-h: 35px; }
+:root[data-font='small'] { --row-h: 30px; }

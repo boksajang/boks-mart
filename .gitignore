@@ -1,0 +1,22 @@
+node_modules/
+out/
+dist/
+release/
+.dev/
+data/
+output/
+*.log
+
+# 네이버 커머스API 문서 저장본 (외부 자료·대용량 — 저장소에 넣지 않음)
+API안내/
+
+# 비밀값·로컬 설정
+.env
+.env.*
+.claude/settings.local.json
+
+# 커머스API 사용 등록 화면 캡처 (계정 정보 포함 가능 — 저장소에 넣지 않음)
+API사용등록/
+
+# 개발 명세서 (내부 문서 — 저장소에 넣지 않음)
+스마트스토어 주문처리 앱 개발 명세서.md

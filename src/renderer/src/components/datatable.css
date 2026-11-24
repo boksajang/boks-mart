@@ -1,0 +1,80 @@
+.dt { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
+.dt-scroll { flex: 1; min-height: 0; overflow: auto; position: relative; }
+.dt-inner { position: relative; }
+
+.dt-head, .dt-summary, .dt-tr { display: flex; }
+.dt-head {
+  position: sticky; top: 0; z-index: 3; height: 34px; background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+.dt-summary {
+  position: sticky; top: 34px; z-index: 2; min-height: var(--dt-row-h); background: var(--surface-sunken);
+  border-bottom: 1px solid var(--border); font-weight: 700;
+}
+.dt-th {
+  position: relative; display: flex; align-items: center; gap: 4px; padding: 0 8px; flex: none;
+  font-size: 0.9rem; font-weight: 600; color: var(--text-2); white-space: nowrap; overflow: hidden;
+}
+.dt-th.sortable { cursor: pointer; }
+.dt-th.sortable:hover { color: var(--text); background: var(--surface-3); }
+.dt-th.sorted { color: var(--text); }
+.dt-th-label { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.dt-th[style*='text-align: right'] { justify-content: flex-end; }
+.dt-th[style*='text-align: right'] .dt-th-label { text-align: right; }
+.dt-th[style*='text-align: center'] .dt-th-label { text-align: center; }
+.dt-sort { flex: none; color: var(--accent-fg); }
+.dt-resizer { position: absolute; right: 0; top: 6px; bottom: 6px; width: 7px; cursor: col-resize; border-right: 1px solid var(--border); z-index: 1; }
+.dt-resizer:hover, .dt-resizer.active { border-right: 2px solid var(--accent); }
+.dt-colbtn-pad { flex: 1; min-width: 36px; padding: 0; }
+.dt-colbtn {
+  position: absolute; top: 4px; right: 12px; z-index: 5; border: 0; background: var(--surface-2); color: var(--text-3); cursor: pointer;
+  width: 26px; height: 26px; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center;
+}
+.dt-colbtn:hover { color: var(--text); background: var(--surface-3); }
+
+.dt-tr {
+  min-height: var(--dt-row-h); border-top: 1px solid var(--border-subtle); background: var(--surface);
+  cursor: default;
+}
+.dt-body > .dt-tr:first-child, .dt-body > div:first-child + .dt-tr { border-top: 0; }
+.dt-tr.grp-cont { border-top: 1px dashed var(--row-group-line); }
+.dt-tr:hover { background-image: linear-gradient(var(--row-hover), var(--row-hover)); }
+.dt-tr.selected { background-image: linear-gradient(var(--row-selected), var(--row-selected)); }
+.dt-tr.child { background-color: var(--surface-sunken); }
+.dt-tr.row-danger { background-color: var(--danger-row); }
+.dt-tr.row-warn { background-color: var(--warn-tint); }
+.dt-tr.row-muted { color: var(--text-3); }
+.dt-tr.row-bold { font-weight: 700; }
+
+.dt-td {
+  display: flex; align-items: center; padding: 0 8px; flex: none; min-width: 0; overflow: hidden; white-space: nowrap;
+}
+.dt-td[style*='text-align: right'] { justify-content: flex-end; font-variant-numeric: tabular-nums; }
+.dt-td[style*='text-align: center'] { justify-content: center; }
+.dt-td.ellipsis { display: block; align-self: center; line-height: var(--dt-row-h); text-overflow: ellipsis; }
+.dt-td.ellipsis .dt-tree { display: inline-flex; vertical-align: middle; }
+.dt-td.wrap { white-space: pre-line; align-items: center; padding-top: 6px; padding-bottom: 6px; line-height: 1.4; }
+.dt-check { justify-content: center; padding: 0; }
+.dt-check input { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; margin: 0; }
+.dt-check input:disabled { cursor: not-allowed; opacity: 0.35; }
+
+.dt-tree { display: inline-flex; align-items: center; flex: none; }
+.dt-expander { width: 20px; height: 20px; border: 0; border-radius: 4px; background: transparent; color: var(--text-2); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; margin-right: 4px; }
+.dt-expander:hover { background: var(--surface-3); color: var(--text); }
+.dt-expander-pad { display: inline-block; width: 24px; }
+
+.dt-empty { position: absolute; top: 34px; left: 0; right: 0; padding: 48px 20px; text-align: center; color: var(--text-3); pointer-events: none; }
+.dt-loading { position: absolute; top: 40px; right: 16px; z-index: 4; }
+
+.dt-colmenu-title { font-size: 0.85rem; color: var(--text-3); font-weight: 600; padding: 2px 4px 6px; }
+.dt-colmenu-item { display: flex; padding: 5px 4px; border-radius: 4px; }
+.dt-colmenu-item:hover { background: var(--surface-2); }
+.dt-colmenu-item.disabled { opacity: 0.55; }
+.dt-colmenu-foot { border-top: 1px solid var(--border-subtle); margin-top: 6px; padding-top: 8px; display: flex; justify-content: flex-end; }
+
+/* 셀 안 편집 입력 */
+.cell-input { width: 100%; height: 24px; padding: 0 6px; border-radius: 4px; border: 1px solid transparent; background: transparent; color: var(--text); }
+.cell-input:hover { border-color: var(--border); background: var(--input-bg); }
+.cell-input:focus { border-color: var(--accent); background: var(--input-bg); outline: none; box-shadow: var(--focus-ring); }
+.cell-input.num { text-align: right; }
+select.cell-input { padding-right: 4px; cursor: pointer; }

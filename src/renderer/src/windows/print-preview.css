@@ -1,0 +1,13 @@
+.print-stage { flex: 1; min-height: 0; overflow: auto; background: #6b6e75; padding: 24px 0; }
+.print-paper-wrap { display: flex; justify-content: center; }
+.print-paper { width: 210mm; min-height: 297mm; padding: 12mm 10mm 14mm; box-shadow: 0 4px 24px rgba(0, 0, 0, 0.35); background: #fff; user-select: text; }
+.print-app .titlebar .btn { -webkit-app-region: no-drag; }
+
+@media print {
+  html, body, #root { height: auto !important; overflow: visible !important; background: #fff !important; }
+  .no-print { display: none !important; }
+  .app.print-app { height: auto; display: block; }
+  .print-stage { overflow: visible; background: #fff; padding: 0; }
+  .print-paper-wrap { zoom: 1 !important; display: block; }
+  .print-paper { width: auto; min-height: 0; padding: 0; box-shadow: none; }
+}

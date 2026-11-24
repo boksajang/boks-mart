@@ -1,0 +1,30 @@
+# 배포 설정 — 포터블 zip 전용 (설치 파일·Windows portable 단일 exe 사용 안 함)
+# ⚠️ 복사장님 지시 전까지 빌드 실행 금지
+appId: kr.boks.boksmart
+productName: boks-mart   # safeStorage(macOS 키체인 항목)가 앱 이름에 묶이므로 변경 금지
+copyright: Copyright © 2026 복사장
+directories:
+  output: release/${version}
+  buildResources: build
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+asarUnpack:
+  - '**/node_modules/better-sqlite3/**'
+# better-sqlite3는 N-API 사전 빌드(win32-x64, darwin-arm64/x64)를 포함하므로 소스 재빌드하지 않는다
+npmRebuild: false
+win:
+  icon: build/icon.ico
+  target:
+    - target: zip
+      arch: [x64]
+  artifactName: ${productName}-${version}-win-x64.zip
+mac:
+  icon: build/icon.png
+  category: public.app-category.business
+  identity: null
+  target:
+    - target: zip
+      arch: [arm64, x64]
+  artifactName: ${productName}-${version}-mac-${arch}.zip

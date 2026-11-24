@@ -1,0 +1,158 @@
+import type { CarrierKey } from './constants'
+
+export type FareType = '신용' | '선불' | '착불'
+export type ThemeMode = 'system' | 'light' | 'dark'
+export type FontSize = 'small' | 'normal' | 'large'
+export type BundleMode = 'app' | 'carrier' | 'none'
+export type MultiBoxRule = 'first' | 'last' | 'ask'
+export type LabelRule = 'productName' | 'displayName' | 'displayNameOption' | 'fixed'
+export type PickingSort = 'pickOrder' | 'displayName' | 'quantity'
+export type PackingUnit = 'combined' | 'perPackage'
+export type SalesBasis = 'payment' | 'dispatch'
+export type SalesGrade = 'small' | 'mid1' | 'mid2' | 'mid3' | 'general'
+
+export interface Settings {
+  collect: {
+    autoOnStart: boolean
+    refreshMinutes: 0 | 5 | 10 | 30
+    initialDays: 7 | 30 | 90
+    resyncDays: 30 | 60 | 90
+    notify: boolean
+  }
+  shipping: {
+    carrier: CarrierKey
+    fareType: FareType
+    fare: number | null
+    boxQty: number
+    bundleMode: BundleMode
+    delayWarnBusinessDays: number
+    sender: { include: boolean; name: string; tel: string; address: string }
+  }
+  export: {
+    defaultTemplateId: number | null
+    /** 앱폴더 기준 상대경로('output') 또는 앱폴더 밖이면 절대경로 */
+    outputDir: string
+    fileNamePattern: string
+    /** true면 저장할 때마다 저장 위치를 묻는다 (기본 위치는 outputDir) */
+    askSaveLocation: boolean
+    /** 엑셀 저장 후 송장 올리기 화면으로 이동 */
+    goToUploadAfterExport: boolean
+  }
+  upload: {
+    multiBoxRule: MultiBoxRule
+  }
+  print: {
+    labelRule: LabelRule
+    labelFixedText: string
+    labelMaxLength: number
+    pickingSort: PickingSort
+    packingUnit: PackingUnit
+    storeName: string
+    thanksMessage: string
+  }
+  sales: {
+    basis: SalesBasis
+    weekStart: 'mon' | 'sun'
+    includeShippingFee: boolean
+    grade: SalesGrade
+    gradeRates: Record<SalesGrade, number>
+    /** 판매수수료율(VAT 별도) */
+    saleRateNormal: number
+    saleRateMarketing: number
+    simpleEstimate: boolean
+    simpleRate: number
+  }
+  privacy: {
+    piiRetentionDays: number
+    jobRetentionDays: 90 | 365 | 1095
+  }
+  backup: {
+    autoDaily: boolean
+    keepDaily: number
+    exportDir: string | null
+    weeklyExportReminder: boolean
+    lastExportAt: string | null
+  }
+  ui: {
+    theme: ThemeMode
+    fontSize: FontSize
+  }
+  /** 초기 설정 마법사 완료 여부 */
+  wizardDone: boolean
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  collect: { autoOnStart: true, refreshMinutes: 10, initialDays: 30, resyncDays: 30, notify: true },
+  shipping: {
+    carrier: 'LOGEN',
+    fareType: '신용',
+    fare: null,
+    boxQty: 1,
+    bundleMode: 'app',
+    delayWarnBusinessDays: 2,
+    sender: { include: false, name: '', tel: '', address: '' }
+  },
+  export: { defaultTemplateId: null, outputDir: 'output', fileNamePattern: '{택배사}_{YYMMDD}_{HHmm}', askSaveLocation: false, goToUploadAfterExport: true },
+  upload: { multiBoxRule: 'first' },
+  print: {
+    labelRule: 'displayName',
+    labelFixedText: '생활용품',
+    labelMaxLength: 30,
+    pickingSort: 'pickOrder',
+    packingUnit: 'combined',
+    storeName: '',
+    thanksMessage: '주문해 주셔서 감사합니다.'
+  },
+  sales: {
+    basis: 'payment',
+    weekStart: 'mon',
+    includeShippingFee: false,
+    grade: 'small',
+    // 주문관리수수료(Npay 수수료, VAT 포함) — 스마트스토어센터 ‘네이버페이 수수료 안내’ 기준. 환경설정에서 수정 가능
+    gradeRates: { small: 1.947, mid1: 2.563, mid2: 2.728, mid3: 3.003, general: 3.63 },
+    saleRateNormal: 2.73,
+    saleRateMarketing: 0.91,
+    simpleEstimate: false,
+    simpleRate: 6
+  },
+  privacy: { piiRetentionDays: 90, jobRetentionDays: 365 },
+  backup: { autoDaily: true, keepDaily: 14, exportDir: null, weeklyExportReminder: true, lastExportAt: null },
+  ui: { theme: 'system', fontSize: 'normal' },
+  wizardDone: false
+}
+
+export const SALES_GRADE_LABEL: Record<SalesGrade, string> = {
+  small: '영세',
+  mid1: '중소1',
+  mid2: '중소2',
+  mid3: '중소3',
+  general: '일반'
+}
+
+/** 깊은 병합 — 저장된 값에 새 버전 기본값을 채워 넣는다 */
+export function mergeSettings(base: Settings, patch: unknown): Settings {
+  const out: Record<string, unknown> = structuredClone(base) as unknown as Record<string, unknown>
+  const walk = (dst: Record<string, unknown>, src: Record<string, unknown>) => {
+    for (const [k, v] of Object.entries(src)) {
+      if (!(k in dst)) continue
+      const d = dst[k]
+      if (d && typeof d === 'object' && !Array.isArray(d) && v && typeof v === 'object' && !Array.isArray(v)) {
+        walk(d as Record<string, unknown>, v as Record<string, unknown>)
+      } else if (v !== undefined) {
+        dst[k] = v
+      }
+    }
+  }
+  if (patch && typeof patch === 'object') walk(out, patch as Record<string, unknown>)
+  return out as unknown as Settings
+}
+
+/** 연결 정보(config.json) — DB와 별도로 파일에 둔다 */
+export interface StoreConnectionInfo {
+  clientId: string
+  hasSecret: boolean
+  /** 암호화된 시크릿 복호화 실패(다른 PC로 이동) */
+  secretUnreadable: boolean
+  storeName: string | null
+  connectedAt: string | null
+}

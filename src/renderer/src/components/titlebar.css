@@ -1,0 +1,52 @@
+.titlebar {
+  height: var(--titlebar-h); flex: none; display: flex; align-items: center; gap: 12px;
+  background: var(--tb-bg); color: var(--tb-text); padding-left: 14px;
+  -webkit-app-region: drag; border-bottom: 1px solid #1e1f22; position: relative; z-index: 10;
+}
+.titlebar.mac { padding-left: 84px; }
+.titlebar.sub { height: 44px; }
+.titlebar button, .titlebar input, .titlebar select, .titlebar a, .titlebar .no-drag { -webkit-app-region: no-drag; }
+.tb-left { display: flex; align-items: center; gap: 9px; flex: none; min-width: 0; }
+.tb-name { font-weight: 800; font-size: 1.08rem; letter-spacing: -0.01em; white-space: nowrap; }
+.titlebar.sub .tb-name { font-size: 1rem; font-weight: 700; }
+
+.tb-menu { flex: 1; min-width: 0; display: flex; justify-content: center; align-items: center; gap: 2px; }
+.tb-btn {
+  position: relative; height: 38px; padding: 0 12px; display: inline-flex; align-items: center; gap: 7px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--tb-text-2); cursor: pointer;
+  font-weight: 600; font-size: 0.98rem; white-space: nowrap;
+}
+.tb-btn:hover { background: var(--tb-hover); color: var(--tb-text); }
+.tb-btn.active { background: var(--tb-active); color: #ffffff; }
+.tb-btn.active .tb-icon { color: var(--accent); }
+.tb-icon { flex: none; color: var(--tb-text-2); }
+.tb-btn:hover .tb-icon { color: var(--tb-text); }
+.tb-badges { display: inline-flex; gap: 3px; margin-left: 1px; }
+.tb-badge { min-width: 18px; height: 17px; padding: 0 5px; border-radius: 9px; font-size: 11px; font-weight: 800; line-height: 17px; text-align: center; }
+.tb-badge.blue { background: var(--info); color: #fff; }
+.tb-badge.red { background: #ef4048; color: #fff; }
+
+.tb-right { flex: none; display: flex; align-items: center; gap: 4px; height: 100%; }
+.tb-sync { display: flex; flex-direction: column; align-items: flex-end; font-size: 0.85rem; line-height: 1.25; color: var(--tb-text); margin-right: 6px; white-space: nowrap; }
+.tb-sync-label { color: var(--tb-text-2); font-size: 0.78rem; }
+.tb-warn { color: #ffb94a; font-weight: 700; }
+.tb-icon-btn { width: 36px; height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--tb-text-2); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.tb-icon-btn:hover:not(:disabled) { background: var(--tb-hover); color: var(--tb-text); }
+.tb-icon-btn:disabled { opacity: 0.4; cursor: default; }
+.spin { animation: spin 0.9s linear infinite; }
+
+.win-ctrls { display: flex; height: 100%; margin-left: 8px; }
+.win-btn { width: 46px; height: 100%; border: 0; background: transparent; color: var(--tb-text-2); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.win-btn:hover { background: rgba(255, 255, 255, 0.08); color: var(--tb-text); }
+.win-btn.close:hover { background: #e81123; color: #fff; }
+
+.tb-sub-center { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; justify-content: center; }
+
+/* 좁은 폭·큰 글자에서 메뉴 아이콘 숨김 (겹침 방지) */
+@media (max-width: 1420px) {
+  :root[data-font='large'] .tb-menu .tb-icon { display: none; }
+  :root[data-font='large'] .tb-sync-label { display: none; }
+}
+@media (max-width: 1340px) {
+  .tb-btn { padding: 0 9px; gap: 5px; }
+}
