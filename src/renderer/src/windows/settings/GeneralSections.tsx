@@ -1,6 +1,6 @@
 // 수집 · 발송 기본값 · 택배 엑셀 양식 · 송장 올리기 · 물품명·출력
 import { CARRIERS, CARRIER_KEYS, type CarrierKey } from '@shared/constants'
-import type { BundleMode, FareType, LabelMulti, LabelRule, MultiBoxRule, PackingUnit, PickingSort, Settings } from '@shared/settings'
+import type { BundleMode, FareType, LabelMulti, LabelQty, LabelRule, MultiBoxRule, PackingUnit, PickingSort, Settings } from '@shared/settings'
 import { AlertTriangle } from 'lucide-react'
 import { NumberInput, Segmented, Select } from '@/components/Inputs'
 import { useSettings } from '@/lib/app-context'
@@ -174,10 +174,24 @@ export function UploadSection() {
 
 // ── 물품명·출력 ──────────────────────────────────────────
 
-const LABEL_MULTI_EXAMPLE: Record<LabelMulti, string> = {
-  suffix: '호텔수건 외 2건',
-  slash: '호텔수건 / 텀블러 / 칫솔',
-  newline: '호텔수건 ⏎ 텀블러 ⏎ 칫솔 (한 칸 안에서 줄바꿈)'
+const QTY_MARK: Record<LabelQty, (n: number) => string> = {
+  none: () => '',
+  bracket: (n) => ` [${n}]`,
+  times: (n) => ` x ${n}`,
+  dash: (n) => ` - ${n}`
+}
+
+/** 설정 화면 예시 — 실제 규칙과 같은 모양 */
+function labelExample(multi: LabelMulti, qty: LabelQty): string {
+  const items: [string, number][] = [
+    ['호텔수건', 2],
+    ['텀블러', 1],
+    ['칫솔', 3]
+  ]
+  const named = items.map(([n, q]) => n + QTY_MARK[qty](q))
+  if (multi === 'slash') return named.join(' / ')
+  if (multi === 'newline') return `${named.join(' ⏎ ')} (한 칸 안에서 줄바꿈)`
+  return `${named[0]} 외 ${items.length - 1}건`
 }
 
 export function PrintSection() {
@@ -218,7 +232,7 @@ export function PrintSection() {
               ]}
               onChange={(v) => set({ labelMulti: v })}
             />
-            <span className="faint st-label-example">예) {LABEL_MULTI_EXAMPLE[s.labelMulti ?? 'suffix']}</span>
+            <span className="faint st-label-example">예) {labelExample(s.labelMulti ?? 'suffix', s.labelQty ?? 'none')}</span>
             {s.labelMulti === 'newline' && (
               <div className="st-alert orange st-label-warn" role="alert">
                 <AlertTriangle size={16} />
@@ -227,7 +241,19 @@ export function PrintSection() {
             )}
           </div>
         </Row>
-        <Row label="물품명 글자수 제한" hint={(s.labelMulti ?? 'suffix') === 'newline' ? '줄마다 이 글자 수를 넘으면 뒤를 줄여 넣습니다.' : "넘치면 뒤를 줄여 넣습니다. '/'로 구분할 때는 들어가는 만큼 나열하고 나머지는 ' 외 N건'으로 붙입니다."}>
+        <Row label="품명에 수량 표시" hint="품목마다 주문 수량을 품명 뒤에 붙입니다. 이름이 같은 품목은 수량을 더해 한 번만 적습니다.">
+          <Segmented<LabelQty>
+            value={s.labelQty ?? 'none'}
+            options={[
+              { value: 'none', label: '표시 안 함' },
+              { value: 'bracket', label: '품명 [2]' },
+              { value: 'times', label: '품명 x 2' },
+              { value: 'dash', label: '품명 - 2' }
+            ]}
+            onChange={(v) => set({ labelQty: v })}
+          />
+        </Row>
+        <Row label="물품명 글자수 제한" hint={(s.labelMulti ?? 'suffix') === 'newline' ? '줄마다 이 글자 수를 넘으면 품명 뒤를 줄여 넣습니다. 수량 표기는 남깁니다.' : "넘치면 품명 뒤를 줄여 넣고 수량 표기는 남깁니다. '/'로 구분할 때는 들어가는 만큼 나열하고 나머지는 ' 외 N건'으로 붙입니다."}>
           <span className="inline">
             <NumberInput value={s.labelMaxLength} onChange={(v) => set({ labelMaxLength: v ?? 30 })} min={5} max={200} width={80} />
             <span className="muted">자</span>

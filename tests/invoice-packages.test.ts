@@ -135,6 +135,24 @@ describe('invoice packages', () => {
     // 한 품목·고정 문구는 방식과 상관없이 그대로
     expect(packageLabelName([base], 'displayName', '', 30, 'newline')).toBe('수건')
     expect(packageLabelName(three, 'fixed', '생활용품', 30, 'slash')).toBe('생활용품')
+    // 품명에 수량 표기 — 이름이 같은 품목은 수량 합산
+    const opts = [
+      { ...base, quantity: 2 },
+      { ...base, productOrderId: '2', option: '레드', quantity: 1 },
+      { ...base, productOrderId: '3', display: '텀블러', option: null, quantity: 3 }
+    ]
+    expect(packageLabelName(opts, 'displayNameOption', '', 40, 'slash', 'bracket')).toBe('수건 블루 [2] / 수건 레드 [1] / 텀블러 [3]')
+    expect(packageLabelName(opts, 'displayNameOption', '', 30, 'slash', 'bracket')).toBe('수건 블루 [2] / 수건 레드 [1] 외 1건')
+    expect(packageLabelName(opts, 'displayName', '', 30, 'slash', 'times')).toBe('수건 x 3 / 텀블러 x 3')
+    expect(packageLabelName(opts, 'displayNameOption', '', 30, 'newline', 'dash')).toBe('수건 블루 - 2\n수건 레드 - 1\n텀블러 - 3')
+    expect(packageLabelName(opts, 'displayNameOption', '', 30, 'suffix', 'bracket')).toBe('수건 블루 [2] 외 2건')
+    expect(packageLabelName(opts, 'displayNameOption', '', 30, 'suffix', 'none')).toBe('수건 블루 외 2건')
+    expect(packageLabelName([{ ...base, quantity: 4 }], 'displayName', '', 30, 'suffix', 'times')).toBe('수건 x 4')
+    // 글자수가 모자라면 품명을 줄이고 수량 표기는 남김
+    expect(packageLabelName([{ ...base, display: '아주아주긴상품이름', quantity: 12 }], 'displayName', '', 8, 'suffix', 'bracket')).toBe('아주아 [12]')
+    expect(packageLabelName(opts, 'displayNameOption', '', 6, 'newline', 'times')).toBe('수건 x 2\n수건 x 1\n텀블 x 3')
+    // 고정 문구에는 수량 표기 없음
+    expect(packageLabelName(opts, 'fixed', '생활용품', 30, 'slash', 'bracket')).toBe('생활용품')
     expect(contentsSummary(['a', 'b', 'c', 'd', 'e'])).toBe('a\nb\n외 3건')
     expect(remoteArea('63100')).toBe('제주')
     expect(remoteArea('40240')).toBe('경북 울릉군')

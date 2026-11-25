@@ -259,7 +259,7 @@ function buildRow(p: PackageDbRow, membersRaw: MemberDbRow[]): PackageRow {
   const first = members[0]
   const orderIds: string[] = []
   for (const m of members) if (!orderIds.includes(m.order_id)) orderIds.push(m.order_id)
-  const labelAuto = packageLabelName(sources, s.print.labelRule, s.print.labelFixedText, s.print.labelMaxLength, s.print.labelMulti)
+  const labelAuto = packageLabelName(sources, s.print.labelRule, s.print.labelFixedText, s.print.labelMaxLength, s.print.labelMulti, s.print.labelQty)
   const memoAuto = joinMemos(members.map((m) => m.delivery_memo))
   const cancelRequested = members.some((m) => m.ui_status === CANCEL_UI)
   const allShipped = members.length > 0 && members.every((m) => SHIPPED_UI.includes(m.ui_status))

@@ -8,6 +8,8 @@ export type MultiBoxRule = 'first' | 'last' | 'ask'
 export type LabelRule = 'productName' | 'displayName' | 'displayNameOption' | 'fixed'
 /** 여러 품목일 때 송장 물품명: 첫 품목 외 N건 / '/'로 구분 / 셀 안 줄바꿈 */
 export type LabelMulti = 'suffix' | 'slash' | 'newline'
+/** 송장 물품명의 품목별 수량 표기: 안 함 / 품명 [2] / 품명 x 2 / 품명 - 2 */
+export type LabelQty = 'none' | 'bracket' | 'times' | 'dash'
 export type PickingSort = 'pickOrder' | 'displayName' | 'quantity'
 export type PackingUnit = 'combined' | 'perPackage'
 export type SalesBasis = 'payment' | 'dispatch'
@@ -48,6 +50,7 @@ export interface Settings {
     labelFixedText: string
     labelMaxLength: number
     labelMulti: LabelMulti
+    labelQty: LabelQty
     pickingSort: PickingSort
     packingUnit: PackingUnit
     storeName: string
@@ -102,6 +105,7 @@ export const DEFAULT_SETTINGS: Settings = {
     labelFixedText: '생활용품',
     labelMaxLength: 30,
     labelMulti: 'suffix',
+    labelQty: 'none',
     pickingSort: 'pickOrder',
     packingUnit: 'combined',
     storeName: '',
