@@ -124,6 +124,17 @@ describe('invoice packages', () => {
     expect(packageLabelName(two, 'displayName', '', 30)).toBe('수건 외 1건')
     expect(packageLabelName(two, 'displayName', '', 6)).toBe('수 외 1건'.slice(0, 6))
     expect(Array.from(packageLabelName([{ ...base, display: '아주아주아주긴상품이름입니다' }], 'displayName', '', 8)).length).toBe(8)
+    // 여러 품목 방식
+    const three = [...two, { ...base, productOrderId: '3', display: '칫솔 세트상품', option: null }]
+    expect(packageLabelName(three, 'displayName', '', 30, 'suffix')).toBe('수건 외 2건')
+    expect(packageLabelName(three, 'displayName', '', 30, 'slash')).toBe('수건 / 머그컵 / 칫솔 세트상품')
+    expect(packageLabelName(three, 'displayName', '', 13, 'slash')).toBe('수건 / 머그컵 외 1건')
+    expect(packageLabelName(three, 'displayName', '', 12, 'slash')).toBe('수건 외 2건')
+    expect(packageLabelName(three, 'displayName', '', 30, 'newline')).toBe('수건\n머그컵\n칫솔 세트상품')
+    expect(packageLabelName(three, 'displayName', '', 2, 'newline')).toBe('수건\n머그\n칫솔')
+    // 한 품목·고정 문구는 방식과 상관없이 그대로
+    expect(packageLabelName([base], 'displayName', '', 30, 'newline')).toBe('수건')
+    expect(packageLabelName(three, 'fixed', '생활용품', 30, 'slash')).toBe('생활용품')
     expect(contentsSummary(['a', 'b', 'c', 'd', 'e'])).toBe('a\nb\n외 3건')
     expect(remoteArea('63100')).toBe('제주')
     expect(remoteArea('40240')).toBe('경북 울릉군')

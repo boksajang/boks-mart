@@ -259,7 +259,7 @@ function buildRow(p: PackageDbRow, membersRaw: MemberDbRow[]): PackageRow {
   const first = members[0]
   const orderIds: string[] = []
   for (const m of members) if (!orderIds.includes(m.order_id)) orderIds.push(m.order_id)
-  const labelAuto = packageLabelName(sources, s.print.labelRule, s.print.labelFixedText, s.print.labelMaxLength)
+  const labelAuto = packageLabelName(sources, s.print.labelRule, s.print.labelFixedText, s.print.labelMaxLength, s.print.labelMulti)
   const memoAuto = joinMemos(members.map((m) => m.delivery_memo))
   const cancelRequested = members.some((m) => m.ui_status === CANCEL_UI)
   const allShipped = members.length > 0 && members.every((m) => SHIPPED_UI.includes(m.ui_status))
@@ -514,9 +514,14 @@ export function updatePackages(packageNos: string[], patch: PackagePatch): { upd
     vals.push(patch.fare === null ? null : Math.round(Number(patch.fare)))
   }
   if (patch.labelName !== undefined) {
-    const v = patch.labelName === null ? '' : String(patch.labelName).trim()
-    const max = getSettings().print.labelMaxLength
-    if (Array.from(v).length > Math.max(max, 1) * 2) throw new UserError(`물품명이 너무 깁니다. (글자수 제한 ${max}자)`)
+    const { labelMaxLength: max, labelMulti } = getSettings().print
+    const raw = patch.labelName === null ? '' : String(patch.labelName)
+    // 줄바꿈 방식에서만 품목별 줄을 살리고(줄마다 제한), 그 밖에는 한 줄로 합친다
+    const parts = raw.split(/\r\n|\r|\n/).map((x) => x.trim()).filter(Boolean)
+    const v = labelMulti === 'newline' ? parts.join('\n') : parts.join(' ')
+    if (labelMulti === 'newline' && parts.length > 20) throw new UserError('물품명 줄이 너무 많습니다. (최대 20줄)')
+    const longest = Math.max(0, ...(labelMulti === 'newline' ? parts : [v]).map((x) => Array.from(x).length))
+    if (longest > Math.max(max, 1) * 2) throw new UserError(`물품명이 너무 깁니다. (글자수 제한 ${max}자)`)
     sets.push('label_name = ?')
     vals.push(v || null)
   }

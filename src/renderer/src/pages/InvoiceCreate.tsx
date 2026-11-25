@@ -424,17 +424,26 @@ export default function InvoiceCreatePage() {
         value: (r) => r.labelName,
         width: 150,
         interactive: true,
-        cell: (r) => (
-          <EditableText
-            value={r.labelName}
-            overridden={r.labelOverridden}
-            disabled={!editable(r)}
-            title={r.labelOverridden ? `직접 입력함 — 비우면 자동(${r.labelAuto})으로 되돌립니다` : '송장 물품명 (자동 규칙)'}
-            placeholder={r.labelAuto}
-            maxLength={(settings?.print.labelMaxLength ?? 30) * 2}
-            onCommit={(v) => void update([r.packageNo], { labelName: v.trim() || null })}
-          />
-        )
+        // 입력칸은 줄바꿈을 담을 수 없어 ' / '로 보여 주고, '줄바꿈' 방식이면 저장할 때 다시 줄바꿈으로 바꾼다
+        cell: (r) => {
+          const shown = r.labelName.replace(/\n/g, ' / ')
+          const newlineMode = settings?.print.labelMulti === 'newline'
+          return (
+            <EditableText
+              value={shown}
+              overridden={r.labelOverridden}
+              disabled={!editable(r)}
+              title={r.labelOverridden ? `직접 입력함 — 비우면 자동(${r.labelAuto.replace(/\n/g, ' / ')})으로 되돌립니다` : `송장 물품명 (자동 규칙)${newlineMode ? " — ' / '는 엑셀에서 줄바꿈으로 들어갑니다" : ''}`}
+              placeholder={r.labelAuto.replace(/\n/g, ' / ')}
+              maxLength={(settings?.print.labelMaxLength ?? 30) * (newlineMode ? 10 : 2)}
+              onCommit={(v) => {
+                const t = v.trim()
+                const stored = newlineMode ? t.split(/\s+\/\s+/).map((x) => x.trim()).filter(Boolean).join('\n') : t
+                void update([r.packageNo], { labelName: stored || null })
+              }}
+            />
+          )
+        }
       },
       { id: 'qty', header: '총 수량', value: (r) => r.totalQty, width: 62, align: 'right' },
       {

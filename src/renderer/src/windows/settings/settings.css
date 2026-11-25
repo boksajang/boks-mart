@@ -202,3 +202,9 @@
   .wz-steps { padding-bottom: 12px; }
   .wz-body { padding: 14px 24px; }
 }
+
+.st-label-example {
+  font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

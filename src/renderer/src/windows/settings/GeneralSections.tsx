@@ -1,6 +1,6 @@
 // 수집 · 발송 기본값 · 택배 엑셀 양식 · 송장 올리기 · 물품명·출력
 import { CARRIERS, CARRIER_KEYS, type CarrierKey } from '@shared/constants'
-import type { BundleMode, FareType, LabelRule, MultiBoxRule, PackingUnit, PickingSort, Settings } from '@shared/settings'
+import type { BundleMode, FareType, LabelMulti, LabelRule, MultiBoxRule, PackingUnit, PickingSort, Settings } from '@shared/settings'
 import { NumberInput, Segmented, Select } from '@/components/Inputs'
 import { useSettings } from '@/lib/app-context'
 import TemplateEditor from '@/pages/invoice/TemplateEditor'
@@ -173,6 +173,12 @@ export function UploadSection() {
 
 // ── 물품명·출력 ──────────────────────────────────────────
 
+const LABEL_MULTI_EXAMPLE: Record<LabelMulti, string> = {
+  suffix: '호텔수건 외 2건',
+  slash: '호텔수건 / 텀블러 / 칫솔',
+  newline: '호텔수건 ⏎ 텀블러 ⏎ 칫솔 (한 칸 안에서 줄바꿈)'
+}
+
 export function PrintSection() {
   const s = useSettings().print
   const { save } = useSave()
@@ -196,7 +202,25 @@ export function PrintSection() {
             {s.labelRule === 'fixed' && <TextInput value={s.labelFixedText} onCommit={(v) => set({ labelFixedText: v || '생활용품' })} placeholder="예: 생활용품" width={240} maxLength={50} />}
           </div>
         </Row>
-        <Row label="물품명 글자수 제한" hint="넘치면 뒤를 줄여 넣습니다.">
+        <Row
+          label="여러 품목일 때"
+          hint="한 포장에 품목이 여러 개일 때 물품명 칸에 넣는 방식입니다. 줄바꿈은 셀 안 Enter라서 택배사 프로그램에 따라 업로드가 안 되거나 한 줄로 합쳐질 수 있습니다."
+          align="start"
+        >
+          <div className="col" style={{ gap: 6 }}>
+            <Segmented<LabelMulti>
+              value={s.labelMulti ?? 'suffix'}
+              options={[
+                { value: 'suffix', label: "' 외 N건'으로 표시" },
+                { value: 'slash', label: "'/'로 구분" },
+                { value: 'newline', label: '줄바꿈 (셀 안 Enter)' }
+              ]}
+              onChange={(v) => set({ labelMulti: v })}
+            />
+            <span className="faint st-label-example">예) {LABEL_MULTI_EXAMPLE[s.labelMulti ?? 'suffix']}</span>
+          </div>
+        </Row>
+        <Row label="물품명 글자수 제한" hint={(s.labelMulti ?? 'suffix') === 'newline' ? '줄마다 이 글자 수를 넘으면 뒤를 줄여 넣습니다.' : "넘치면 뒤를 줄여 넣습니다. '/'로 구분할 때는 들어가는 만큼 나열하고 나머지는 ' 외 N건'으로 붙입니다."}>
           <span className="inline">
             <NumberInput value={s.labelMaxLength} onChange={(v) => set({ labelMaxLength: v ?? 30 })} min={5} max={200} width={80} />
             <span className="muted">자</span>

@@ -1,6 +1,6 @@
 // 송장 만들기 규칙 — 내용물 줄, 송장 물품명(8장 결정 순서), 배송메시지, 합포장 키, 도서산간 판정
 // DB·Electron에 의존하지 않는 순수 함수 (단위 테스트 대상)
-import type { LabelRule } from '@shared/settings'
+import type { LabelMulti, LabelRule } from '@shared/settings'
 
 export interface LineSource {
   productOrderId: string
@@ -51,11 +51,24 @@ export function itemLabelName(l: LineSource, rule: LabelRule, fixedText: string)
   }
 }
 
+/** 첫 이름 + ' 외 n건'을 글자수 제한 안에 */
+function firstWithSuffix(names: string[], max: number): string {
+  const suffix = ` 외 ${names.length - 1}건`
+  const room = max - Array.from(suffix).length
+  if (room <= 0) return cutChars(names[0] + suffix, max)
+  return cutChars(names[0], room) + suffix
+}
+
+const charLen = (s: string) => Array.from(s).length
+
 /**
- * 포장의 송장 물품명 — 첫 품목 이름 + ' 외 n건' (서로 다른 이름 기준), 글자수 제한으로 자름.
- * 고정 문구 규칙에서 품목 지정값이 없으면 고정 문구만 넣는다.
+ * 포장의 송장 물품명 (서로 다른 이름 기준). 고정 문구 규칙에서 품목 지정값이 없으면 고정 문구만 넣는다.
+ * 여러 품목일 때 multi:
+ *  - suffix  : 첫 품목 + ' 외 n건' — 전체를 글자수 제한으로 자름
+ *  - slash   : '수건 / 텀블러 / 칫솔' — 제한을 넘으면 들어가는 만큼 나열하고 ' 외 n건'
+ *  - newline : 품목마다 줄바꿈(엑셀 셀 안 Enter) — 줄마다 글자수 제한
  */
-export function packageLabelName(lines: LineSource[], rule: LabelRule, fixedText: string, maxLength: number): string {
+export function packageLabelName(lines: LineSource[], rule: LabelRule, fixedText: string, maxLength: number, multi: LabelMulti = 'suffix'): string {
   if (!lines.length) return ''
   const names: string[] = []
   for (const l of lines) {
@@ -66,10 +79,14 @@ export function packageLabelName(lines: LineSource[], rule: LabelRule, fixedText
   const allFixed = rule === 'fixed' && lines.every((l) => !(l.itemLabel && l.itemLabel.trim()))
   const max = Math.max(1, maxLength || 30)
   if (allFixed || names.length === 1) return cutChars(names[0], max)
-  const suffix = ` 외 ${names.length - 1}건`
-  const room = max - Array.from(suffix).length
-  if (room <= 0) return cutChars(names[0] + suffix, max)
-  return cutChars(names[0], room) + suffix
+  if (multi === 'newline') return names.map((n) => cutChars(n, max)).join('\n')
+  if (multi === 'slash') {
+    for (let k = names.length; k >= 2; k--) {
+      const text = names.slice(0, k).join(' / ') + (k < names.length ? ` 외 ${names.length - k}건` : '')
+      if (charLen(text) <= max) return text
+    }
+  }
+  return firstWithSuffix(names, max)
 }
 
 /** 배송메시지 — 서로 다른 메시지를 ' / '로 연결 */

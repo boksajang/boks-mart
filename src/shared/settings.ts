@@ -6,6 +6,8 @@ export type FontSize = 'small' | 'normal' | 'large'
 export type BundleMode = 'app' | 'carrier' | 'none'
 export type MultiBoxRule = 'first' | 'last' | 'ask'
 export type LabelRule = 'productName' | 'displayName' | 'displayNameOption' | 'fixed'
+/** 여러 품목일 때 송장 물품명: 첫 품목 외 N건 / '/'로 구분 / 셀 안 줄바꿈 */
+export type LabelMulti = 'suffix' | 'slash' | 'newline'
 export type PickingSort = 'pickOrder' | 'displayName' | 'quantity'
 export type PackingUnit = 'combined' | 'perPackage'
 export type SalesBasis = 'payment' | 'dispatch'
@@ -45,6 +47,7 @@ export interface Settings {
     labelRule: LabelRule
     labelFixedText: string
     labelMaxLength: number
+    labelMulti: LabelMulti
     pickingSort: PickingSort
     packingUnit: PackingUnit
     storeName: string
@@ -98,6 +101,7 @@ export const DEFAULT_SETTINGS: Settings = {
     labelRule: 'displayName',
     labelFixedText: '생활용품',
     labelMaxLength: 30,
+    labelMulti: 'suffix',
     pickingSort: 'pickOrder',
     packingUnit: 'combined',
     storeName: '',

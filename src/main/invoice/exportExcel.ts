@@ -76,12 +76,47 @@ function fieldValue(field: TemplateField, r: PackageRow, t: ExportTemplate, s: S
   }
 }
 
-/** 양식 + 포장 행 → 표 (순수 함수) */
+/**
+ * 셀 값을 한 줄로 — 택배사 프로그램 상당수가 셀 안 줄바꿈(Enter)을 받지 못하거나 행이 밀리므로
+ * 줄바꿈·탭은 공백 하나로 바꾸고 그 밖의 제어 문자는 지운다. (네이버 배송메시지·주소에 줄바꿈이 들어오는 경우 대비)
+ */
+export function oneLine(v: Cell): Cell {
+  if (typeof v !== 'string') return v
+  return (
+    v
+      .replace(/[\r\n\t\v\f\u0085\u2028\u2029]+/g, ' ')
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u001f\u007f]/g, '')
+      .replace(/ {2,}/g, ' ')
+      .trim()
+  )
+}
+
+/** 여러 줄 물품명 — 줄마다 한 줄로 정리하고 줄 사이는 줄바꿈(\n) 하나로 */
+function multiLine(v: Cell): Cell {
+  if (typeof v !== 'string') return v
+  return v
+    .split(/\r\n|\r|\n/)
+    .map((l) => String(oneLine(l)))
+    .filter(Boolean)
+    .join('\n')
+}
+
+/**
+ * 양식 + 포장 행 → 표 (순수 함수). 글자 셀은 모두 한 줄로 만든다.
+ * 단, 환경설정 '여러 품목 표시'가 줄바꿈이면 물품명 칸만 품목 사이 줄바꿈을 남긴다.
+ */
 export function buildExportTable(t: ExportTemplate, rows: PackageRow[], s: Settings): ExportTable {
   const numericCols = t.columns.map((c, i) => (NUMERIC_FIELDS.includes(c.field) ? i : -1)).filter((i) => i >= 0)
+  const keepLabelBreaks = s.print.labelMulti === 'newline'
   return {
-    header: t.headerRow ? t.columns.map((c) => c.title) : null,
-    rows: rows.map((r) => t.columns.map((c) => fieldValue(c.field, r, t, s, c.fixed))),
+    header: t.headerRow ? t.columns.map((c) => String(oneLine(c.title))) : null,
+    rows: rows.map((r) =>
+      t.columns.map((c) => {
+        const v = fieldValue(c.field, r, t, s, c.fixed)
+        return keepLabelBreaks && c.field === 'labelName' ? multiLine(v) : oneLine(v)
+      })
+    ),
     numericCols
   }
 }
@@ -111,11 +146,16 @@ export async function writeExportBuffer(table: ExportTable, fileType: ExportFile
   for (let i = 0; i < colCount; i++) {
     const col = ws.getColumn(i + 1)
     if (!table.numericCols.includes(i)) col.numFmt = '@'
-    const longest = Math.max(4, ...all.map((r) => Array.from(String(r[i] ?? '')).length))
+    // 여러 줄 셀은 가장 긴 줄 기준
+    const longest = Math.max(4, ...all.flatMap((r) => String(r[i] ?? '').split('\n').map((l) => Array.from(l).length)))
     col.width = Math.max(8, Math.min(60, Math.round(longest * 1.6) + 2))
   }
   for (const r of all) {
-    ws.addRow(r.map((v, i) => (table.numericCols.includes(i) && typeof v === 'number' ? v : String(v ?? ''))))
+    const row = ws.addRow(r.map((v, i) => (table.numericCols.includes(i) && typeof v === 'number' ? v : String(v ?? ''))))
+    // 셀 안 줄바꿈(물품명 '줄바꿈' 표시)은 엑셀에서 줄이 보이도록 자동 줄 바꿈을 켠다
+    r.forEach((v, i) => {
+      if (typeof v === 'string' && v.includes('\n')) row.getCell(i + 1).alignment = { wrapText: true, vertical: 'top' }
+    })
   }
   if (table.header) ws.getRow(1).font = { bold: true }
   const buf = await wb.xlsx.writeBuffer()
