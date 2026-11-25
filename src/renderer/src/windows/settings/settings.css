@@ -208,3 +208,4 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.st-label-warn { padding: 8px 12px; gap: 8px; font-size: 12.5px; max-width: 520px; }

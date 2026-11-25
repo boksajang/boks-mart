@@ -1,6 +1,7 @@
 // 수집 · 발송 기본값 · 택배 엑셀 양식 · 송장 올리기 · 물품명·출력
 import { CARRIERS, CARRIER_KEYS, type CarrierKey } from '@shared/constants'
 import type { BundleMode, FareType, LabelMulti, LabelRule, MultiBoxRule, PackingUnit, PickingSort, Settings } from '@shared/settings'
+import { AlertTriangle } from 'lucide-react'
 import { NumberInput, Segmented, Select } from '@/components/Inputs'
 import { useSettings } from '@/lib/app-context'
 import TemplateEditor from '@/pages/invoice/TemplateEditor'
@@ -204,10 +205,10 @@ export function PrintSection() {
         </Row>
         <Row
           label="여러 품목일 때"
-          hint="한 포장에 품목이 여러 개일 때 물품명 칸에 넣는 방식입니다. 줄바꿈은 셀 안 Enter라서 택배사 프로그램에 따라 업로드가 안 되거나 한 줄로 합쳐질 수 있습니다."
+          hint="한 포장에 품목이 여러 개일 때 물품명 칸에 넣는 방식입니다."
           align="start"
         >
-          <div className="col" style={{ gap: 6 }}>
+          <div className="col" style={{ gap: 6, alignItems: 'flex-start', minWidth: 0 }}>
             <Segmented<LabelMulti>
               value={s.labelMulti ?? 'suffix'}
               options={[
@@ -218,6 +219,12 @@ export function PrintSection() {
               onChange={(v) => set({ labelMulti: v })}
             />
             <span className="faint st-label-example">예) {LABEL_MULTI_EXAMPLE[s.labelMulti ?? 'suffix']}</span>
+            {s.labelMulti === 'newline' && (
+              <div className="st-alert orange st-label-warn" role="alert">
+                <AlertTriangle size={16} />
+                <div className="st-alert-text">택배사에 따라 줄바꿈이 되지 않는 경우가 있으므로, 반드시 테스트 후 적용하세요.</div>
+              </div>
+            )}
           </div>
         </Row>
         <Row label="물품명 글자수 제한" hint={(s.labelMulti ?? 'suffix') === 'newline' ? '줄마다 이 글자 수를 넘으면 뒤를 줄여 넣습니다.' : "넘치면 뒤를 줄여 넣습니다. '/'로 구분할 때는 들어가는 만큼 나열하고 나머지는 ' 외 N건'으로 붙입니다."}>
