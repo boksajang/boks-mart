@@ -15,6 +15,7 @@ import { log } from '../logger'
 import { stampTokens } from '@shared/format'
 import { readZip } from '../admin/zipReader'
 import type { BackupEntry, BackupInfoView, BackupKindId } from '@shared/ipc/admin'
+import { APP_NAME } from '@shared/constants'
 
 export type BackupKind = 'daily' | 'preop' | 'manual' | 'restore-before'
 
@@ -147,7 +148,7 @@ export function currentDbInfo(): BackupInfoView {
 
 export interface BackupInfoFile {
   format: 1
-  app: 'boks-mart'
+  app: typeof APP_NAME
   appVersion: string
   schemaVersion: number
   orderCount: number | null
@@ -173,7 +174,7 @@ export function readBackupZipInfo(file: string): { info: BackupInfoFile | null; 
     const raw = z.data['backup-info.json']
     if (raw) {
       const parsed = JSON.parse(strFromU8(raw)) as BackupInfoFile
-      if (parsed && parsed.app === 'boks-mart') info = parsed
+      if (parsed && parsed.app === APP_NAME) info = parsed
     }
     const names = z.entries.map((e) => e.name)
     hasDb = names.includes('app.db')
@@ -236,7 +237,7 @@ async function archiveFromConnection(src: Database.Database, tag: string, reason
     const createdAt = nowIso()
     const info: BackupInfoFile = {
       format: 1,
-      app: 'boks-mart',
+      app: APP_NAME,
       appVersion: APP_VERSION,
       schemaVersion: check.schemaVersion,
       orderCount: check.orderCount,

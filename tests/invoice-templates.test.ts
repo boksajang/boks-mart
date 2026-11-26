@@ -20,6 +20,7 @@ import {
   saveResultTemplate,
   setDefaultResultTemplate
 } from '../src/main/invoice/resultTemplates'
+import { headerInfo } from '../src/main/invoice/resultFile'
 import { buildSampleColumns, findSampleHeader, guessFieldFromTitle, guessFieldFromValue } from '../src/main/invoice/sampleColumns'
 import { parseTemplateFile, serializeTemplateFile, uniqueImportName } from '../src/main/invoice/templateFile'
 import { cleanImportedTemplate, exportTemplatesForFile, importExportTemplates, listTemplates } from '../src/main/invoice/templates'
@@ -197,12 +198,12 @@ describe('result templates', () => {
     const titled = mk(1, '고유번호', '운송장번호')
     const numbered = mk(2, '#2', '#1')
     const tooWide = mk(3, '#2', '#9')
-    expect(autoPickTemplate([titled, numbered, tooWide], rowsNoHeader)?.id).toBe(2)
+    expect(autoPickTemplate([titled, numbered, tooWide], headerInfo(rowsNoHeader))?.id).toBe(2)
     const withHeader = [['운송장번호', '고유번호', '수하인명'], ...rowsNoHeader]
-    expect(autoPickTemplate([numbered, titled], withHeader)?.id).toBe(1)
+    expect(autoPickTemplate([numbered, titled], headerInfo(withHeader))?.id).toBe(1)
     // 이름 열까지 맞는 양식이 더 잘 맞는다
     const named = mk(4, '고유번호', '운송장번호', { nameCol: '수하인명' })
-    expect(autoPickTemplate([titled, named], withHeader)?.id).toBe(4)
+    expect(autoPickTemplate([titled, named], headerInfo(withHeader))?.id).toBe(4)
     // 기본이 맞으면 기본, 아무것도 안 맞으면 자동 감지
     expect(chooseTemplate(withHeader, undefined, [{ ...numbered, isDefault: true }, titled], null)).toMatchObject({ template: { id: 2 }, how: 'default' })
     expect(chooseTemplate([['송장', '키'], ['1', '2']], undefined, [titled], null)).toEqual({ template: null, how: null, note: null })

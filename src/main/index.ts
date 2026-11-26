@@ -2,7 +2,8 @@
 import { app, dialog, Menu } from 'electron'
 import Database from 'better-sqlite3'
 import fs from 'node:fs'
-import { ensureWritable, initPaths, isTranslocated, redirectElectronPaths } from './appPaths'
+import path from 'node:path'
+import { ensureWritable, initPaths, isMacSharedFolder, isTranslocated, redirectElectronPaths } from './appPaths'
 import { log, pruneLogs } from './logger'
 import { closeDb, DbTooNewError, openDb } from './db'
 import { SCHEMA_VERSION } from './db/schema'
@@ -16,6 +17,7 @@ import * as orders from './orders/register'
 import * as invoice from './invoice/register'
 import * as analytics from './analytics/register'
 import * as admin from './admin/register'
+import { APP_NAME } from '@shared/constants'
 
 // onAppReady 순서: 백업·개인정보 정리(admin) → 수집(naver) → 나머지
 const domains = [admin, naver, orders, invoice, analytics]
@@ -32,7 +34,14 @@ function fatal(title: string, message: string): never {
 if (isTranslocated()) {
   fatal(
     'boks-mart 실행 위치 안내',
-    'macOS 보안 격리 상태로 실행되었습니다.\n\nboks-mart 폴더를 다른 위치(예: 문서 폴더)로 옮긴 뒤 다시 실행하세요.\n격리 해제 방법은 배포 안내문을 참고하세요.'
+    'macOS 보안 격리 상태로 실행되었습니다.\n\nboks-mart 폴더를 다른 위치(예: 홈 폴더 아래 boks-mart)로 옮긴 뒤 다시 실행하세요.\n격리 해제 방법은 배포 안내문을 참고하세요.'
+  )
+}
+
+if (isMacSharedFolder(paths.appDir)) {
+  fatal(
+    'boks-mart 실행 위치 안내',
+    `boks-mart.app이 공용 폴더에 바로 들어 있습니다.\n${paths.appDir}\n\n자료 폴더(data·output)가 이 폴더에 섞이지 않도록, 홈 폴더 아래에 boks-mart 폴더를 만들고 boks-mart.app을 그 안에 넣어 실행하세요.\n(예: ~/boks-mart/boks-mart.app)`
   )
 }
 
@@ -78,7 +87,7 @@ async function prepareDb(): Promise<void> {
   try {
     openDb(paths.db)
   } catch (e) {
-    if (e instanceof DbTooNewError) fatal('boks-mart', e.message)
+    if (e instanceof DbTooNewError) fatal(APP_NAME, e.message)
     fatal('boks-mart 데이터 오류', `데이터베이스를 열 수 없습니다.\n${(e as Error).message}\n\n환경설정 > 백업에서 복원하거나 data 폴더를 확인하세요.`)
   }
 }
@@ -86,6 +95,8 @@ async function prepareDb(): Promise<void> {
 app.whenReady().then(async () => {
   log.info(`앱 시작 v${app.getVersion()} (${process.platform}) 앱폴더=${paths.appDir}`)
   Menu.setApplicationMenu(process.platform === 'darwin' ? macMenu() : null)
+  // macOS 개발 실행: Dock에 Electron 기본 아이콘 대신 앱 아이콘 (배포판은 .icns 사용)
+  if (process.platform === 'darwin' && !app.isPackaged) app.dock?.setIcon(path.join(app.getAppPath(), 'resources', 'icon.png'))
   await prepareDb()
   const interrupted = markInterruptedJobs()
   if (interrupted) log.warn(`이전 실행에서 끝나지 않은 작업 ${interrupted}건을 '중단됨'으로 표시`)
@@ -150,7 +161,10 @@ function macMenu(): Menu {
   return Menu.buildFromTemplate([
     { role: 'appMenu' },
     { role: 'editMenu' },
-    { label: '보기', submenu: [{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
+    {
+      label: '보기',
+      submenu: app.isPackaged ? [{ role: 'togglefullscreen' }] : [{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'togglefullscreen' }]
+    },
     { role: 'windowMenu' }
   ])
 }

@@ -127,8 +127,6 @@ textarea.input { height: auto; padding: 7px 9px; resize: vertical; line-height: 
 .badge.red { background: var(--danger-tint); color: var(--danger-fg); }
 .badge.orange { background: var(--warn-tint); color: var(--warn-fg); }
 .badge.blue { background: var(--info-tint); color: var(--info-fg); }
-.badge.solid-red { background: var(--danger); color: var(--on-danger); }
-.badge.solid-blue { background: var(--info); color: var(--on-info); }
 .est { display: inline-block; margin-left: 4px; padding: 0 4px; border-radius: 3px; font-size: 0.75rem; font-weight: 600; color: var(--text-3); border: 1px solid var(--border); line-height: 15px; vertical-align: 1px; }
 .muted { color: var(--text-2); }
 .faint { color: var(--text-3); }
@@ -136,7 +134,6 @@ textarea.input { height: auto; padding: 7px 9px; resize: vertical; line-height: 
 .text-danger { color: var(--danger-fg); }
 .text-warn { color: var(--warn-fg); }
 .text-accent { color: var(--accent-fg); }
-.text-info { color: var(--info-fg); }
 .nowrap { white-space: nowrap; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

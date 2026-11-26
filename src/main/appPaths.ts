@@ -61,6 +61,17 @@ export function isTranslocated(): boolean {
   return process.platform === 'darwin' && process.execPath.includes('/AppTranslocation/')
 }
 
+/**
+ * macOS: boks-mart.app이 전용 폴더가 아닌 공용 폴더(응용 프로그램·다운로드·데스크탑·문서·홈)에 바로 있는지.
+ * 그대로 실행하면 data/·output/이 그 공용 폴더에 생기므로 막는다 (앱 데이터는 앱이 든 전용 폴더 안에만).
+ */
+export function isMacSharedFolder(appDir: string, home = app.getPath('home')): boolean {
+  if (process.platform !== 'darwin') return false
+  const shared = ['/Applications', '/Users/Shared', home, ...['Applications', 'Downloads', 'Desktop', 'Documents'].map((d) => path.join(home, d))]
+  const dir = path.resolve(appDir)
+  return shared.some((s) => path.resolve(s) === dir)
+}
+
 /** 앱폴더 쓰기 가능 여부 확인 + 필수 폴더 생성 */
 export function ensureWritable(p: AppPaths): { ok: true } | { ok: false; error: string } {
   try {
@@ -111,7 +122,8 @@ export function resolveOutputDir(setting: string): { dir: string; fellBack: bool
   const dir = fromAppRelative(setting || 'output')
   try {
     if (fs.existsSync(dir) && fs.statSync(dir).isDirectory()) return { dir, fellBack: false }
-    if (!path.isAbsolute(setting)) {
+    // 다른 OS에서 만든 절대경로(예: 맥에서 복원한 'D:\출력')는 새로 만들지 않고 output/으로 되돌린다
+    if (!path.isAbsolute(setting) && !path.win32.isAbsolute(setting)) {
       fs.mkdirSync(dir, { recursive: true })
       return { dir, fellBack: false }
     }
@@ -122,17 +134,3 @@ export function resolveOutputDir(setting: string): { dir: string; fellBack: bool
   return { dir: p.outputDir, fellBack: true }
 }
 
-/** temp 폴더 안에 고유 파일 경로 */
-export function tempFile(name: string): string {
-  const { tempDir } = getPaths()
-  fs.mkdirSync(tempDir, { recursive: true })
-  return path.join(tempDir, `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${name}`)
-}
-
-/** 파일명 한글 정규화(macOS NFD 대응) + 금지문자 제거 */
-export function safeFileName(name: string): string {
-  return name
-    .normalize('NFC')
-    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
-    .trim()
-}

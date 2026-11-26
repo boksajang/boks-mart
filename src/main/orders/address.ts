@@ -1,9 +1,8 @@
 // 배송지 변경(4-1장) — 앱 변경값(override_*) 기록, 네이버 반영 체크, 동기화 충돌 해결, 합포장 비교 키
-import { getDb, nowIso, tx } from '../db'
+import { getDb, inList, nowIso, selectIn, tx } from '../db'
 import { UserError } from '../ipc'
 import { addJobItems, addOrderHistory, finishJob, startJob } from '../services/jobs'
-import { normalizeTel } from '@shared/format'
-import type { AddressFields, AddressInfoRes, AddressState, ChangeAddressRes } from '@shared/ipc/orders'
+import { addressErrors, type AddressFields, type AddressInfoRes, type AddressState, type ChangeAddressRes } from '@shared/ipc/orders'
 import type { OrderUiStatus } from '@shared/constants'
 
 export const EMPTY_ADDRESS: AddressFields = { receiverName: '', tel1: '', tel2: '', zip: '', addr1: '', addr2: '', deliveryMemo: '' }
@@ -83,25 +82,17 @@ interface PiiRow {
 }
 
 function loadPiiRows(ids: string[]): PiiRow[] {
-  if (!ids.length) return []
-  const db = getDb()
-  const out: PiiRow[] = []
-  // SQLite 변수 한도를 넘지 않게 나눠 조회
-  for (let i = 0; i < ids.length; i += 500) {
-    const part = ids.slice(i, i + 500)
-    const rows = db
-      .prepare(
-        `SELECT v.product_order_id, v.order_id, v.status, v.ui_status, v.line_display, v.option_display, v.pii_deleted_at, v.address_conflict,
-                CASE WHEN p.product_order_id IS NULL THEN 0 ELSE 1 END AS has_pii,
-                p.receiver_name, p.receiver_tel1, p.receiver_tel2, p.zip, p.addr1, p.addr2, p.delivery_memo,
-                p.override_receiver_name, p.override_tel1, p.override_tel2, p.override_zip, p.override_addr1, p.override_addr2, p.override_delivery_memo,
-                p.override_active, p.override_synced, p.override_at, p.conflict_naver_json
-           FROM v_orders v LEFT JOIN order_pii p ON p.product_order_id = v.product_order_id
-          WHERE v.product_order_id IN (${part.map(() => '?').join(',')})`
-      )
-      .all(...part) as PiiRow[]
-    out.push(...rows)
-  }
+  const out = selectIn<PiiRow>(
+    ids,
+    (ph) =>
+      `SELECT v.product_order_id, v.order_id, v.status, v.ui_status, v.line_display, v.option_display, v.pii_deleted_at, v.address_conflict,
+              CASE WHEN p.product_order_id IS NULL THEN 0 ELSE 1 END AS has_pii,
+              p.receiver_name, p.receiver_tel1, p.receiver_tel2, p.zip, p.addr1, p.addr2, p.delivery_memo,
+              p.override_receiver_name, p.override_tel1, p.override_tel2, p.override_zip, p.override_addr1, p.override_addr2, p.override_delivery_memo,
+              p.override_active, p.override_synced, p.override_at, p.conflict_naver_json
+         FROM v_orders v LEFT JOIN order_pii p ON p.product_order_id = v.product_order_id
+        WHERE v.product_order_id IN ${ph}`
+  )
   const order = new Map(ids.map((id, i) => [id, i]))
   return out.sort((a, b) => (order.get(a.product_order_id) ?? 0) - (order.get(b.product_order_id) ?? 0))
 }
@@ -166,14 +157,7 @@ function blockReason(rows: PiiRow[], requested: string[]): string | null {
 function activePackagesOf(ids: string[]): { packageNo: string; exportedAt: string | null; bundled: number; status: string; members: string[] }[] {
   if (!ids.length) return []
   const db = getDb()
-  const pkgNos = new Set<string>()
-  for (let i = 0; i < ids.length; i += 500) {
-    const part = ids.slice(i, i + 500)
-    const rows = db
-      .prepare(`SELECT DISTINCT package_no FROM v_active_package_items WHERE product_order_id IN (${part.map(() => '?').join(',')})`)
-      .all(...part) as { package_no: string }[]
-    rows.forEach((r) => pkgNos.add(r.package_no))
-  }
+  const pkgNos = new Set(selectIn<{ package_no: string }>(ids, (ph) => `SELECT DISTINCT package_no FROM v_active_package_items WHERE product_order_id IN ${ph}`).map((r) => r.package_no))
   return [...pkgNos].sort().map((no) => {
     const p = db.prepare(`SELECT package_no, exported_at, bundled, status FROM packages WHERE package_no = ?`).get(no) as {
       package_no: string
@@ -189,7 +173,7 @@ function activePackagesOf(ids: string[]): { packageNo: string; exportedAt: strin
 function distinctOrderCount(members: string[]): number {
   if (!members.length) return 0
   const r = getDb()
-    .prepare(`SELECT COUNT(DISTINCT order_id) n FROM product_orders WHERE product_order_id IN (${members.map(() => '?').join(',')})`)
+    .prepare(`SELECT COUNT(DISTINCT order_id) n FROM product_orders WHERE product_order_id IN ${inList(members)}`)
     .get(...members) as { n: number }
   return r.n
 }
@@ -204,7 +188,7 @@ export function getAddressInfo(productOrderIds: string[]): AddressInfoRes {
   const siblingRows = getDb()
     .prepare(
       `SELECT product_order_id, line_display, option_display FROM v_orders
-        WHERE order_id IN (${orderIds.map(() => '?').join(',')}) AND ui_status IN ('NEW','READY')
+        WHERE order_id IN ${inList(orderIds)} AND ui_status IN ('NEW','READY')
         ORDER BY product_order_id`
     )
     .all(...orderIds) as { product_order_id: string; line_display: string | null; option_display: string | null }[]
@@ -228,16 +212,8 @@ export function getAddressInfo(productOrderIds: string[]): AddressInfoRes {
 }
 
 function validate(a: AddressFields): void {
-  if (!a.receiverName) throw new UserError('수취인 이름을 입력해 주세요.')
-  const t1 = normalizeTel(a.tel1)
-  if (t1.length < 8 || t1.length > 12) throw new UserError('연락처1을 정확히 입력해 주세요. (숫자 8~12자리)')
-  const t2 = normalizeTel(a.tel2)
-  if (a.tel2 && (t2.length < 8 || t2.length > 12)) throw new UserError('연락처2를 정확히 입력하거나 비워 주세요.')
-  if (!/^\d{5}$/.test(a.zip)) throw new UserError('우편번호는 숫자 5자리로 입력해 주세요.')
-  if (!a.addr1) throw new UserError('기본주소를 입력해 주세요.')
-  if (a.receiverName.length > 50 || a.addr1.length > 200 || a.addr2.length > 200 || a.deliveryMemo.length > 300) {
-    throw new UserError('입력한 내용이 너무 깁니다.')
-  }
+  const first = Object.values(addressErrors(a))[0]
+  if (first) throw new UserError(first)
 }
 
 /** 배송지 변경 저장 — 같은 주문·포장 단위 상품주문 목록 */

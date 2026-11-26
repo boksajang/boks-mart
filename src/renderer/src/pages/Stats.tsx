@@ -9,7 +9,7 @@ import { useApp } from '@/lib/app-context'
 import { api } from '@/lib/api'
 import { useIpc } from '@/hooks/useIpc'
 import { useToast } from '@/components/Toast'
-import { daysInMonth, pct, todayKst, won } from '@shared/format'
+import { monthEnd, pct, todayKst, won, YMD_RE } from '@shared/format'
 import type { SalesBasis } from '@shared/settings'
 import type { ItemStatsRow, MonthlyRow, PrintTableRequest, SalesRow } from '@shared/ipc/analytics'
 import type { DataScope } from '@shared/ipc'
@@ -25,7 +25,6 @@ const TAB_LABEL: Record<StatsTab, string> = { daily: '일자별', monthly: '월�
 const STATUS_IDS = STATUS_CHIPS.map((c) => c.id) as string[]
 const PRESETS: DatePreset[] = ['thisMonth', 'lastMonth', '3m', 'thisYear', 'custom']
 const SCOPES: DataScope[] = ['orders', 'items', 'settings']
-const YMD_RE = /^\d{4}-\d{2}-\d{2}$/
 const YM_RE = /^\d{4}-\d{2}$/
 
 const n = (v: number) => v.toLocaleString('ko-KR')
@@ -66,7 +65,7 @@ export default function StatsPage() {
     const month = nav.params?.month
     if (date && YMD_RE.test(date)) {
       const ym = date.slice(0, 7)
-      const end = `${ym}-${String(daysInMonth(ym)).padStart(2, '0')}`
+      const end = monthEnd(ym)
       const thisMonth = ym === today.slice(0, 7)
       setRanges((r) => ({ ...r, daily: thisMonth ? makeRange('thisMonth') : { preset: 'custom', from: `${ym}-01`, to: end < today ? end : today } }))
       setFocusKey(date)
@@ -298,7 +297,7 @@ export default function StatsPage() {
   )
 
   function openMonth(ym: string) {
-    const end = `${ym}-${String(daysInMonth(ym)).padStart(2, '0')}`
+    const end = monthEnd(ym)
     const t = todayKst()
     setRanges((r) => ({ ...r, daily: ym === t.slice(0, 7) ? makeRange('thisMonth') : { preset: 'custom', from: `${ym}-01`, to: end < t ? end : t } }))
     setFocusKey(null)

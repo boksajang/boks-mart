@@ -6,10 +6,8 @@ import { log } from '../logger'
 export type DB = Database.Database
 
 let db: DB | null = null
-let dbPath = ''
 
 export function openDb(file: string, opts: { beforeMigrate?: (from: number, to: number) => void } = {}): DB {
-  dbPath = file
   const isNew = !fs.existsSync(file)
   const d = new Database(file)
   d.pragma('journal_mode = WAL')
@@ -55,10 +53,6 @@ export function getDb(): DB {
   return db
 }
 
-export function getDbPath(): string {
-  return dbPath
-}
-
 export function closeDb(): void {
   if (db) {
     try {
@@ -78,4 +72,18 @@ export function tx<T>(fn: () => T): T {
 
 export function nowIso(): string {
   return new Date().toISOString()
+}
+
+/** SQL IN 목록 자리표시자 — '(?,?,…)' */
+export const inList = (values: readonly unknown[]): string => `(${values.map(() => '?').join(',')})`
+
+/** IN 목록이 긴 조회 — SQLite 변수 한도를 넘지 않게 500개씩 나눠 실행해 합친다. sql은 '(?,…)'를 받아 문장을 만든다 */
+export function selectIn<T>(ids: readonly string[], sql: (inPh: string) => string, size = 500): T[] {
+  const db = getDb()
+  const out: T[] = []
+  for (let i = 0; i < ids.length; i += size) {
+    const part = ids.slice(i, i + size)
+    out.push(...(db.prepare(sql(inList(part))).all(...part) as T[]))
+  }
+  return out
 }

@@ -1,7 +1,8 @@
 // 피킹 리스트 (11-2장) — 품목별 합산 A4 세로. 취소요청·취소 건은 자동 제외
-import { getDb } from '../db'
+import { selectIn } from '../db'
 import { UserError } from '../ipc'
-import { esc, openPrintPreview } from '../print/printer'
+import { openPrintPreview } from '../print/printer'
+import { escHtml as esc } from '@shared/format'
 import { getSettings } from '../services/config'
 import { DISPATCH_BLOCK_CLAIM_STATUS } from '@shared/constants'
 import { fmtDateTime, stampTokens } from '@shared/format'
@@ -60,15 +61,31 @@ export function isPickingExcluded(r: Pick<PickingSource, 'uiStatus' | 'claimStat
   return EXCLUDE_UI.has(r.uiStatus) || (!!r.claimStatus && DISPATCH_BLOCK_CLAIM_STATUS.includes(r.claimStatus))
 }
 
+interface PickRow {
+  product_order_id: string
+  order_id: string
+  ui_status: string
+  claim_status: string | null
+  product_id: string | null
+  item_key: string | null
+  item_level: string | null
+  line_display: string | null
+  product_display: string | null
+  option_display: string | null
+  product_name: string | null
+  quantity: number
+  product_pick: number | null
+  item_pick: number | null
+  package_no: string | null
+  box_qty: number | null
+}
+
 export function loadPickingSources(productOrderIds: string[]): PickingSource[] {
   const ids = [...new Set(productOrderIds)]
-  const db = getDb()
-  const out: PickingSource[] = []
-  for (let i = 0; i < ids.length; i += 500) {
-    const part = ids.slice(i, i + 500)
-    const rows = db
-      .prepare(
-        `SELECT v.product_order_id, v.order_id, v.ui_status, v.claim_status, v.product_id, v.item_key, v.item_level,
+  const rows = selectIn<PickRow>(
+    ids,
+    (ph) =>
+      `SELECT v.product_order_id, v.order_id, v.ui_status, v.claim_status, v.product_id, v.item_key, v.item_level,
                 v.line_display, v.product_display, v.option_display, v.product_name, v.quantity,
                 prod.pick_order AS product_pick, it.pick_order AS item_pick,
                 pk.package_no, pk.box_qty
@@ -78,47 +95,25 @@ export function loadPickingSources(productOrderIds: string[]): PickingSource[] {
            LEFT JOIN packages pk ON pk.package_no = (
              SELECT a.package_no FROM v_active_package_items a WHERE a.product_order_id = v.product_order_id ORDER BY a.package_no DESC LIMIT 1
            )
-          WHERE v.product_order_id IN (${part.map(() => '?').join(',')})`
-      )
-      .all(...part) as {
-      product_order_id: string
-      order_id: string
-      ui_status: string
-      claim_status: string | null
-      product_id: string | null
-      item_key: string | null
-      item_level: string | null
-      line_display: string | null
-      product_display: string | null
-      option_display: string | null
-      product_name: string | null
-      quantity: number
-      product_pick: number | null
-      item_pick: number | null
-      package_no: string | null
-      box_qty: number | null
-    }[]
-    for (const r of rows) {
-      out.push({
-        productOrderId: r.product_order_id,
-        orderId: r.order_id,
-        uiStatus: r.ui_status,
-        claimStatus: r.claim_status,
-        productId: r.product_id,
-        itemKey: r.item_key,
-        itemLevel: r.item_level,
-        productName: r.line_display ?? r.product_name ?? '',
-        parentProductName: r.product_display ?? r.product_name ?? '',
-        optionName: r.option_display,
-        quantity: r.quantity ?? 0,
-        productPickOrder: r.product_pick,
-        itemPickOrder: r.item_pick,
-        packageNo: r.package_no,
-        boxQty: r.box_qty
-      })
-    }
-  }
-  return out
+          WHERE v.product_order_id IN ${ph}`
+  )
+  return rows.map((r) => ({
+    productOrderId: r.product_order_id,
+    orderId: r.order_id,
+    uiStatus: r.ui_status,
+    claimStatus: r.claim_status,
+    productId: r.product_id,
+    itemKey: r.item_key,
+    itemLevel: r.item_level,
+    productName: r.line_display ?? r.product_name ?? '',
+    parentProductName: r.product_display ?? r.product_name ?? '',
+    optionName: r.option_display,
+    quantity: r.quantity ?? 0,
+    productPickOrder: r.product_pick,
+    itemPickOrder: r.item_pick,
+    packageNo: r.package_no,
+    boxQty: r.box_qty
+  }))
 }
 
 const nullsLast = (a: number | null, b: number | null) => (a === null ? (b === null ? 0 : 1) : b === null ? -1 : a - b)

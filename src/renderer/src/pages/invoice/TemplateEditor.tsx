@@ -8,8 +8,8 @@ import { useIpc } from '@/hooks/useIpc'
 import { api } from '@/lib/api'
 import { useApp } from '@/lib/app-context'
 import { CARRIERS, CARRIER_KEYS, carrierLabel, type CarrierKey } from '@shared/constants'
-import { josa, stampTokens } from '@shared/format'
-import type { FareType } from '@shared/settings'
+import { josa, makeExportFileName } from '@shared/format'
+import { FARE_TYPES } from '@shared/settings'
 import { TEMPLATE_FIELDS, type ExportFileType, type ExportTemplate, type ExportTemplateColumn, type ExportTemplateInput, type KeyMode, type TemplateField } from '@shared/ipc/invoice'
 import { SampleColumnsDialog, type SampleApply } from './SampleColumnsDialog'
 import { fileBaseName } from './cells'
@@ -17,7 +17,6 @@ import { ExportPickDialog, useImportReport } from './TemplateFileDialogs'
 import './invoice.css'
 
 const FIELD_LABEL = Object.fromEntries(TEMPLATE_FIELDS.map((f) => [f.field, f.label])) as Record<TemplateField, string>
-const FARE_TYPES: FareType[] = ['신용', '선불', '착불']
 const NAME_TOKENS = ['{택배사}', '{양식}', '{YYMMDD}', '{HHmm}', '{YYYY}', '{MM}', '{DD}', '{HH}', '{mm}']
 
 /** 예시 값 (미리보기) */
@@ -48,12 +47,8 @@ function toInput(t: ExportTemplate): ExportTemplateInput {
   return { id: t.id, name: t.name, carrier: t.carrier, fileType: t.fileType, headerRow: t.headerRow, keyMode: t.keyMode, keySeparator: t.keySeparator, columns: t.columns.map((c) => ({ ...c })), fareTypeMap: { ...t.fareTypeMap } }
 }
 
-/** 파일명 패턴 미리보기 (main과 같은 규칙) */
-function previewName(pattern: string, t: { carrier: CarrierKey; name: string } | null): string {
-  const tk = stampTokens()
-  const map: Record<string, string> = { 택배사: t ? carrierLabel(t.carrier).replace(/택배$/, '') || t.name : '로젠', 양식: t?.name ?? '로젠', ...tk }
-  return (pattern || '{택배사}_{YYMMDD}_{HHmm}').replace(/\{([^{}]+)\}/g, (m, k: string) => map[k.trim()] ?? m).normalize('NFC').replace(/[\\/:*?"<>|]/g, '_')
-}
+/** 파일명 패턴 미리보기 — 저장과 같은 함수 */
+const previewName = (pattern: string, t: { carrier: CarrierKey; name: string } | null): string => makeExportFileName(pattern, t ?? { carrier: 'LOGEN', name: '로젠' })
 
 export default function TemplateEditor() {
   const { settings, updateSettings } = useApp()

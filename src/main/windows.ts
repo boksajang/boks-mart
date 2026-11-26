@@ -2,7 +2,8 @@
 import { app, BrowserWindow, screen, shell } from 'electron'
 import path from 'node:path'
 import { readConfig, writeConfig } from './services/config'
-import { emit } from './ipc'
+import { notifyChanged } from './ipc'
+import { APP_NAME } from '@shared/constants'
 
 let mainWindow: BrowserWindow | null = null
 let settingsWindow: BrowserWindow | null = null
@@ -71,6 +72,9 @@ function hardenWebContents(win: BrowserWindow): void {
   }
   win.on('maximize', () => win.webContents.send('evt:win:maximized', true))
   win.on('unmaximize', () => win.webContents.send('evt:win:maximized', false))
+  // macOS 전체 화면에서는 신호등 버튼이 숨으므로 타이틀바 왼쪽 여백을 없앤다
+  win.on('enter-full-screen', () => win.webContents.send('evt:win:fullscreen', true))
+  win.on('leave-full-screen', () => win.webContents.send('evt:win:fullscreen', false))
 }
 
 export function createMainWindow(): BrowserWindow {
@@ -86,7 +90,7 @@ export function createMainWindow(): BrowserWindow {
     y: saved?.y,
     minWidth: 1280,
     minHeight: 720,
-    title: 'boks-mart'
+    title: APP_NAME
   })
   // 저장된 위치가 현재 화면 밖이면 가운데로
   if (saved?.x !== undefined && saved?.y !== undefined) {
@@ -132,6 +136,7 @@ export function createSecondaryWindow(opts: {
   const parent = getMainWindow() ?? undefined
   const win = new BrowserWindow({
     ...baseOptions(),
+    trafficLightPosition: isMac ? { x: 14, y: 14 } : undefined,
     width: opts.width,
     height: opts.height,
     minWidth: opts.minWidth ?? 800,
@@ -155,7 +160,7 @@ export function openSettingsWindow(section?: string): void {
   settingsWindow = createSecondaryWindow({ kind: 'settings', query: section ? { section } : {}, width: 1100, height: 780, minWidth: 960, minHeight: 640 })
   settingsWindow.on('closed', () => {
     settingsWindow = null
-    emit('settings:changed', null)
+    notifyChanged('settings')
   })
 }
 

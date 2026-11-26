@@ -3,9 +3,10 @@ import path from 'node:path'
 import { UserError } from '../ipc'
 import type { ExportFileType, SampleColumn, SampleTemplateResult, TemplateField } from '@shared/ipc/invoice'
 import { colLetter, detectHeaderRow, readResultGrid } from './resultFile'
-import { PACKAGE_NO_RE } from './rules'
+import { normTitle } from '@shared/format'
+import { PACKAGE_NO_RE } from '@shared/constants'
 
-const norm = (s: string) => s.normalize('NFC').replace(/[\s_\-()[\].·:/*]/g, '').toLowerCase()
+const norm = (s: string) => normTitle(s).replace(/[/*]/g, '')
 
 /** 한 번만 쓰는 항목이 이미 쓰였을 때 대신 쓸 항목 */
 const ALTERNATE: Partial<Record<TemplateField, TemplateField>> = { key: 'orderIds', receiverMobile: 'receiverTel', receiverTel: 'receiverMobile', address: 'addr1', addr1: 'addr2' }

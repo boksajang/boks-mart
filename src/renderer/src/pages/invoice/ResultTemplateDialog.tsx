@@ -8,10 +8,11 @@ import type { ResultFileInfo, ResultTemplate } from '@shared/ipc/invoice'
 import { FileDrop } from './FileDrop'
 import { ResultFilePreview } from './ResultFilePreview'
 import { useErrorToast } from './cells'
+import { normTitle } from '@shared/format'
 
 const RESULT_EXT = ['xls', 'xlsx', 'csv']
 
-const normSpec = (s: string) => s.normalize('NFC').replace(/[\s_\-()[\].·:]/g, '').toLowerCase()
+const normSpec = normTitle
 
 /** 열 지정('#번호' 또는 제목) → 파일의 열 위치 (main resolveRuleCol과 같은 규칙) */
 export function specIndex(spec: string | null | undefined, file: Pick<ResultFileInfo, 'columns'>): number | null {

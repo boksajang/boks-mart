@@ -31,10 +31,6 @@ export class NaverApiError extends UserError {
   }
 }
 
-export function isNaverError(e: unknown): e is NaverApiError {
-  return e instanceof NaverApiError
-}
-
 export function isUnknownOutcome(e: unknown): boolean {
   return e instanceof NaverApiError && e.unknownOutcome
 }

@@ -8,7 +8,7 @@ import { addJobItems, finishJob, startJob } from '../services/jobs'
 import { resolveOutputDir, toAppRelative } from '../appPaths'
 import { UserError } from '../ipc'
 import { dispatchGroups, type DispatchGroupInput } from '../naver/actions'
-import { CARRIERS, carrierLabel, type CarrierKey } from '@shared/constants'
+import { APP_NAME, CARRIERS, carrierLabel, type CarrierKey } from '@shared/constants'
 import { fmtDateTime, josa, stampTokens } from '@shared/format'
 import {
   MATCH_VERDICT_LABEL,
@@ -202,7 +202,7 @@ export async function writeReportXlsx(req: DispatchReportRequest, filePath: stri
   const poCount = (r: ReportLine['result'] | null) => lines.filter((l) => (r === null || l.result === r) && l.productOrderId).length
 
   const wb = new ExcelJS.Workbook()
-  wb.creator = 'boks-mart'
+  wb.creator = APP_NAME
   const ws = wb.addWorksheet('발송결과')
   ws.columns = [{ width: 10 }, { width: 14 }, { width: 18 }, { width: 20 }, { width: 12 }, { width: 36 }, { width: 18 }, { width: 22 }, { width: 50 }]
   ws.addRow(['발송 결과 리포트']).font = { bold: true, size: 14 }

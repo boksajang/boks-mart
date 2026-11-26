@@ -4,8 +4,9 @@
   -webkit-app-region: drag; border-bottom: 1px solid #1e1f22; position: relative; z-index: 10;
 }
 .titlebar.mac { padding-left: 84px; }
+.titlebar.mac.fullscreen { padding-left: 14px; }
 .titlebar.sub { height: 44px; }
-.titlebar button, .titlebar input, .titlebar select, .titlebar a, .titlebar .no-drag { -webkit-app-region: no-drag; }
+.titlebar button, .titlebar input, .titlebar select, .titlebar a { -webkit-app-region: no-drag; }
 .tb-left { display: flex; align-items: center; gap: 9px; flex: none; min-width: 0; }
 .tb-name { font-weight: 800; font-size: 1.08rem; letter-spacing: -0.01em; white-space: nowrap; }
 .titlebar.sub .tb-name { font-size: 1rem; font-weight: 700; }

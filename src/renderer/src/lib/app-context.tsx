@@ -32,7 +32,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const offs = [
       onEvent('badges', setBadges),
       onEvent('sync:status', setSync),
-      onEvent('settings:changed', () => void api('settings:get').then(setSettings)),
       onEvent('data:changed', ({ scopes }) => {
         if (scopes.includes('settings')) void api('settings:get').then(setSettings)
         if (scopes.includes('store')) void api('status:sync').then(setSync)

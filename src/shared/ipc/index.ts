@@ -50,8 +50,8 @@ export interface AppEvents {
   'sync:status': SyncStatus
   progress: ProgressInfo
   'win:maximized': boolean
+  'win:fullscreen': boolean
   navigate: NavigateTarget
-  'settings:changed': null
 }
 export type AppEventName = keyof AppEvents
 

@@ -4,7 +4,8 @@ import { BrowserWindow, dialog } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createSecondaryWindow } from '../windows'
-import { resolveOutputDir, safeFileName } from '../appPaths'
+import { resolveOutputDir } from '../appPaths'
+import { safeFileName } from '@shared/format'
 import { getSettings } from '../services/config'
 
 export interface PrintDoc {
@@ -81,11 +82,3 @@ export async function savePdf(win: BrowserWindow, docId: string): Promise<{ save
   return { saved: true, filePath: res.filePath }
 }
 
-/** HTML 이스케이프 — 출력물 템플릿에서 사용 */
-export function esc(v: unknown): string {
-  return String(v ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}

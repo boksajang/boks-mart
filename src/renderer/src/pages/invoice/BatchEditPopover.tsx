@@ -2,14 +2,10 @@
 import { useEffect, useState } from 'react'
 import { Popover } from '@/components/ContextMenu'
 import { NumberInput, Select } from '@/components/Inputs'
-import type { FareType } from '@shared/settings'
+import { FARE_TYPES, type FareType } from '@shared/settings'
 import type { PackagePatch } from '@shared/ipc/invoice'
 
-const FARE_OPTIONS: { value: FareType; label: string }[] = [
-  { value: '신용', label: '신용' },
-  { value: '선불', label: '선불' },
-  { value: '착불', label: '착불' }
-]
+const FARE_OPTIONS = FARE_TYPES.map((v) => ({ value: v, label: v }))
 
 export default function BatchEditPopover({
   anchor,

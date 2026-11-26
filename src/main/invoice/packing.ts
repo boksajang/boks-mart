@@ -1,5 +1,6 @@
 // 포장 확인표 (11-3) — 표 1장에 모아서 / 포장별 1장(납품서형). 흰 바탕·검은 글자(PRINT_BASE_CSS)
-import { esc, openPrintPreview } from '../print/printer'
+import { openPrintPreview } from '../print/printer'
+import { escHtml as esc } from '@shared/format'
 import { getSettings } from '../services/config'
 import { fmtDateTime, stampTokens } from '@shared/format'
 import type { PackingUnit } from '@shared/settings'

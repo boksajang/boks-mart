@@ -119,6 +119,23 @@ export interface AddressFields {
   deliveryMemo: string
 }
 
+const MAX_LEN: Partial<Record<keyof AddressFields, number>> = { receiverName: 50, addr1: 200, addr2: 200, deliveryMemo: 300 }
+
+/** 배송지 입력 검사 — 칸별 오류 문구 (화면 표시와 main 저장 검사가 같은 규칙) */
+export function addressErrors(a: AddressFields): Partial<Record<keyof AddressFields, string>> {
+  const e: Partial<Record<keyof AddressFields, string>> = {}
+  const telLen = (s: string) => s.replace(/[^0-9]/g, '').length
+  if (!a.receiverName.trim()) e.receiverName = '수취인 이름을 입력해 주세요.'
+  if (telLen(a.tel1) < 8 || telLen(a.tel1) > 12) e.tel1 = '연락처1을 정확히 입력해 주세요. (숫자 8~12자리)'
+  if (a.tel2.trim() && (telLen(a.tel2) < 8 || telLen(a.tel2) > 12)) e.tel2 = '연락처2를 정확히 입력하거나 비워 주세요.'
+  if (!/^\d{5}$/.test(a.zip.trim())) e.zip = '우편번호는 숫자 5자리로 입력해 주세요.'
+  if (!a.addr1.trim()) e.addr1 = '기본주소를 입력해 주세요.'
+  for (const [k, max] of Object.entries(MAX_LEN) as [keyof AddressFields, number][]) {
+    if (!e[k] && a[k].trim().length > max) e[k] = `${max}자까지 입력할 수 있습니다.`
+  }
+  return e
+}
+
 export interface PackageBrief {
   packageNo: string
   status: string

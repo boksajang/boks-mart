@@ -1,5 +1,5 @@
 // 주문 화면 조회 — 목록·탭 건수·상품 필터·주문 상세·일괄 처리 대상 집계
-import { getDb } from '../db'
+import { getDb, inList, selectIn } from '../db'
 import { UserError } from '../ipc'
 import { carrierFromNaverCode, carrierLabel, DISPATCH_BLOCK_CLAIM_STATUS, type OrderUiStatus } from '@shared/constants'
 import { addBusinessDays, addDays, fmtDate, todayKst } from '@shared/format'
@@ -174,11 +174,11 @@ function buildWhere(req: OrdersListReq): Where {
     const itemKeys = keys.filter((k) => !k.startsWith('P:'))
     const conds: string[] = []
     if (productIds.length) {
-      conds.push(`v.product_id IN (${productIds.map(() => '?').join(',')})`)
+      conds.push(`v.product_id IN ${inList(productIds)}`)
       w.params.push(...productIds)
     }
     if (itemKeys.length) {
-      conds.push(`v.item_key IN (${itemKeys.map(() => '?').join(',')})`)
+      conds.push(`v.item_key IN ${inList(itemKeys)}`)
       w.params.push(...itemKeys)
     }
     w.sql.push(`(${conds.join(' OR ')})`)
@@ -261,29 +261,18 @@ function mapRow(r: RawRow, now: number): OrderRow {
   }
 }
 
-function chunked<T>(arr: T[], size = 500): T[][] {
-  const out: T[][] = []
-  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size))
-  return out
-}
-
 /** 주문번호별 배송비 — 네이버 묶음배송 번호마다 한 번만 더한다 */
 function orderDeliveryFees(orderIds: string[]): Map<string, number> {
-  const out = new Map<string, number>()
-  const db = getDb()
-  for (const part of chunked(orderIds)) {
-    const rows = db
-      .prepare(
-        `SELECT order_id, SUM(fee) AS fee FROM (
-           SELECT order_id, COALESCE(naver_package_number, '') AS pk, MAX(delivery_fee) AS fee
-             FROM product_orders WHERE order_id IN (${part.map(() => '?').join(',')})
-            GROUP BY order_id, pk
-         ) GROUP BY order_id`
-      )
-      .all(...part) as { order_id: string; fee: number | null }[]
-    rows.forEach((r) => out.set(r.order_id, r.fee ?? 0))
-  }
-  return out
+  const rows = selectIn<{ order_id: string; fee: number | null }>(
+    orderIds,
+    (ph) =>
+      `SELECT order_id, SUM(fee) AS fee FROM (
+         SELECT order_id, COALESCE(naver_package_number, '') AS pk, MAX(delivery_fee) AS fee
+           FROM product_orders WHERE order_id IN ${ph}
+          GROUP BY order_id, pk
+       ) GROUP BY order_id`
+  )
+  return new Map(rows.map((r) => [r.order_id, r.fee ?? 0]))
 }
 
 /**
@@ -365,15 +354,7 @@ export function listOrders(req: OrdersListReq): OrdersListRes {
 }
 
 export function getRowsByIds(ids: string[]): OrderRow[] {
-  const uniq = [...new Set(ids)]
-  const raw: RawRow[] = []
-  for (const part of chunked(uniq)) {
-    raw.push(
-      ...(getDb()
-        .prepare(`SELECT ${SELECT_COLS} ${FROM_JOIN} WHERE v.product_order_id IN (${part.map(() => '?').join(',')}) ORDER BY v.order_id, v.product_order_id`)
-        .all(...part) as RawRow[])
-    )
-  }
+  const raw = selectIn<RawRow>([...new Set(ids)], (ph) => `SELECT ${SELECT_COLS} ${FROM_JOIN} WHERE v.product_order_id IN ${ph} ORDER BY v.order_id, v.product_order_id`)
   return finalizeRows(raw)
 }
 
@@ -443,12 +424,7 @@ function parseJson(s: string): Record<string, string> {
 export function packagesOf(productOrderIds: string[]): PackageBrief[] {
   if (!productOrderIds.length) return []
   const db = getDb()
-  const nos = new Set<string>()
-  for (const part of chunked(productOrderIds)) {
-    ;(db.prepare(`SELECT DISTINCT package_no FROM package_items WHERE product_order_id IN (${part.map(() => '?').join(',')})`).all(...part) as { package_no: string }[]).forEach((r) =>
-      nos.add(r.package_no)
-    )
-  }
+  const nos = new Set(selectIn<{ package_no: string }>(productOrderIds, (ph) => `SELECT DISTINCT package_no FROM package_items WHERE product_order_id IN ${ph}`).map((r) => r.package_no))
   const out: PackageBrief[] = []
   for (const no of [...nos].sort()) {
     const p = db.prepare(`SELECT * FROM packages WHERE package_no = ?`).get(no) as
@@ -518,7 +494,7 @@ export function orderDetail(productOrderId: string): OrderDetailRes {
     .get(base.order_id) as { df: number | null; sf: number | null; dd: number | null }
 
   const history = (
-    db.prepare(`SELECT product_order_id, at, kind, text FROM order_history WHERE product_order_id IN (${ids.map(() => '?').join(',')}) ORDER BY at DESC, id DESC`).all(...ids) as {
+    db.prepare(`SELECT product_order_id, at, kind, text FROM order_history WHERE product_order_id IN ${inList(ids)} ORDER BY at DESC, id DESC`).all(...ids) as {
       product_order_id: string
       at: string
       kind: OrderHistoryEntry['kind']
@@ -527,7 +503,7 @@ export function orderDetail(productOrderId: string): OrderDetailRes {
   ).map((h) => ({ productOrderId: h.product_order_id, at: h.at, kind: h.kind, text: h.text }))
 
   const addressChanges: AddressChangeEntry[] = (
-    db.prepare(`SELECT id, product_order_id, before, after, reason, changed_at FROM address_changes WHERE product_order_id IN (${ids.map(() => '?').join(',')}) ORDER BY changed_at DESC, id DESC`).all(...ids) as {
+    db.prepare(`SELECT id, product_order_id, before, after, reason, changed_at FROM address_changes WHERE product_order_id IN ${inList(ids)} ORDER BY changed_at DESC, id DESC`).all(...ids) as {
       id: number
       product_order_id: string
       before: string

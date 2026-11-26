@@ -1,6 +1,9 @@
 // 앱 전역 상수 — main·renderer 공용
 
 export const APP_NAME = 'boks-mart'
+
+/** 포장번호 형식 YYMMDD-NNN */
+export const PACKAGE_NO_RE = /^\d{6}-\d{3,4}$/
 export const APP_TITLE = '복스마트'
 
 /** 앱 내부 택배사 키 → 표시명·네이버 코드·송장 자리수 기본값 */

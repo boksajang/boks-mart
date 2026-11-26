@@ -29,15 +29,16 @@ import { useIpc } from '@/hooks/useIpc'
 import { api, copyText } from '@/lib/api'
 import { useApp } from '@/lib/app-context'
 import { normalizeTel, won } from '@shared/format'
-import type { FareType } from '@shared/settings'
+import { FARE_TYPES, type FareType } from '@shared/settings'
 import type { ExportResult, PackagePatch, PackageRow } from '@shared/ipc/invoice'
 import { EditableNumber, EditableText, PackageStatusCell, WarningIcons, fileBaseName, useErrorToast, warningText } from './invoice/cells'
 import BatchEditPopover from './invoice/BatchEditPopover'
 import TrackingChangeDialog from './invoice/TrackingChangeDialog'
 import AddressChangeDialog from './orders/AddressChangeDialog'
+import { parseLines, showLines } from '@shared/label'
 import './invoice/invoice.css'
+import { PACKAGE_NO_RE } from '@shared/constants'
 
-const FARE_TYPES: FareType[] = ['신용', '선불', '착불']
 
 function matches(r: PackageRow, q: string): boolean {
   if (!q) return true
@@ -135,13 +136,14 @@ export default function InvoiceCreatePage() {
     if (!pos.length && !re.length) return
     setQuery('')
     setPending({ ids: new Set([...pos, ...re]), reexport: re.length > 0 })
-    if (pos.length) void load(false).then(() => list.reload())
+    // 새로 만든 포장은 invoice:load의 변경 알림으로 목록이 다시 조회된다
+    if (pos.length) void load(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nav])
   useEffect(() => {
     if (!pending || !list.data || list.loading || busy === 'load') return
     const hit = list.data.rows.filter((r) => pending.ids.has(r.packageNo) || r.productOrderIds.some((po) => pending.ids.has(po))).map((r) => r.packageNo)
-    const wantedPkgs = [...pending.ids].filter((x) => /^\d{6}-\d{3,4}$/.test(x)).length
+    const wantedPkgs = [...pending.ids].filter((x) => PACKAGE_NO_RE.test(x)).length
     if (!showAll && (hit.length === 0 || (pending.reexport && hit.length < wantedPkgs))) {
       setShowAll(true)
       return
@@ -424,23 +426,18 @@ export default function InvoiceCreatePage() {
         value: (r) => r.labelName,
         width: 150,
         interactive: true,
-        // 입력칸은 줄바꿈을 담을 수 없어 ' / '로 보여 주고, '줄바꿈' 방식이면 저장할 때 다시 줄바꿈으로 바꾼다
+        // 입력칸은 줄바꿈을 담을 수 없어 '⏎'로 보여 주고, '줄바꿈' 방식이면 저장할 때 다시 줄바꿈으로 바꾼다
         cell: (r) => {
-          const shown = r.labelName.replace(/\n/g, ' / ')
           const newlineMode = settings?.print.labelMulti === 'newline'
           return (
             <EditableText
-              value={shown}
+              value={showLines(r.labelName)}
               overridden={r.labelOverridden}
               disabled={!editable(r)}
-              title={r.labelOverridden ? `직접 입력함 — 비우면 자동(${r.labelAuto.replace(/\n/g, ' / ')})으로 되돌립니다` : `송장 물품명 (자동 규칙)${newlineMode ? " — ' / '는 엑셀에서 줄바꿈으로 들어갑니다" : ''}`}
-              placeholder={r.labelAuto.replace(/\n/g, ' / ')}
+              title={r.labelOverridden ? `직접 입력함 — 비우면 자동(${showLines(r.labelAuto)})으로 되돌립니다` : `송장 물품명 (자동 규칙)${newlineMode ? " — '⏎'는 엑셀에서 줄바꿈으로 들어갑니다" : ''}`}
+              placeholder={showLines(r.labelAuto)}
               maxLength={(settings?.print.labelMaxLength ?? 30) * (newlineMode ? 10 : 2)}
-              onCommit={(v) => {
-                const t = v.trim()
-                const stored = newlineMode ? t.split(/\s+\/\s+/).map((x) => x.trim()).filter(Boolean).join('\n') : t
-                void update([r.packageNo], { labelName: stored || null })
-              }}
+              onCommit={(v) => void update([r.packageNo], { labelName: (newlineMode ? parseLines(v).join('\n') : v) || null })}
             />
           )
         }

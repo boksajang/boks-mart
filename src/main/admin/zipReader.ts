@@ -74,15 +74,6 @@ function readEntryFd(fd: number, meta: ZipEntryMeta): Uint8Array {
   throw new Error(`지원하지 않는 압축 방식입니다: ${meta.method}`)
 }
 
-export function listZipEntries(file: string): ZipEntryMeta[] {
-  const fd = fs.openSync(file, 'r')
-  try {
-    return listEntriesFd(fd)
-  } finally {
-    fs.closeSync(fd)
-  }
-}
-
 /** 항목 목록 + 이름이 같은 항목들의 내용. 없는 항목은 data에 넣지 않는다. */
 export function readZip(file: string, names: string[]): { entries: ZipEntryMeta[]; data: Record<string, Uint8Array> } {
   const fd = fs.openSync(file, 'r')

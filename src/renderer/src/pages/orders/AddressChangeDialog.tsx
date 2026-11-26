@@ -8,7 +8,7 @@ import { useToast } from '@/components/Toast'
 import { api } from '@/lib/api'
 import { useApp } from '@/lib/app-context'
 import { SELLER_CENTER_URLS } from '@shared/constants'
-import type { AddressFields, AddressInfoRes, ChangeAddressRes } from '@shared/ipc/orders'
+import { addressErrors, type AddressFields, type AddressInfoRes, type ChangeAddressRes } from '@shared/ipc/orders'
 import { AddressConflictPanel } from './AddressConflictPanel'
 import { baseAddressOf, loadPostcode } from './postcode'
 import { errorMessage } from './common'
@@ -30,18 +30,6 @@ const FIELDS: { key: keyof AddressFields; label: string; placeholder?: string; r
   { key: 'deliveryMemo', label: '배송메시지' }
 ]
 
-const digits = (s: string) => s.replace(/[^0-9]/g, '')
-
-function validate(a: AddressFields): Partial<Record<keyof AddressFields, string>> {
-  const e: Partial<Record<keyof AddressFields, string>> = {}
-  if (!a.receiverName.trim()) e.receiverName = '수취인을 입력해 주세요.'
-  const t1 = digits(a.tel1)
-  if (t1.length < 8 || t1.length > 12) e.tel1 = '연락처를 정확히 입력해 주세요.'
-  if (a.tel2.trim() && (digits(a.tel2).length < 8 || digits(a.tel2).length > 12)) e.tel2 = '정확히 입력하거나 비워 주세요.'
-  if (!/^\d{5}$/.test(a.zip.trim())) e.zip = '숫자 5자리로 입력해 주세요.'
-  if (!a.addr1.trim()) e.addr1 = '기본주소를 입력해 주세요.'
-  return e
-}
 
 const same = (a: AddressFields, b: AddressFields) => (Object.keys(a) as (keyof AddressFields)[]).every((k) => a[k].trim() === b[k].trim())
 
@@ -117,7 +105,7 @@ export default function AddressChangeDialog({ open, productOrderIds, onClose }: 
     }
   }, [searchOpen])
 
-  const errors = useMemo(() => (form ? validate(form) : {}), [form])
+  const errors = useMemo(() => (form ? addressErrors(form) : {}), [form])
   const hasErrors = Object.keys(errors).length > 0
   const unchanged = !!(form && info && same(form, info.address.current))
   const targetIds = useMemo(() => {

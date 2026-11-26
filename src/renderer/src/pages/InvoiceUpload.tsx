@@ -627,13 +627,13 @@ export default function InvoiceUploadPage() {
           <div
             className={`page-content flush upl-body ${dragOver ? 'drag' : ''}`}
             onDragEnter={(e) => {
-              if (result || busy === 'dispatch' || !isFileDrag(e)) return
+              if (result || busy || !isFileDrag(e)) return
               e.preventDefault()
               dragDepth.current++
               setDragOver(true)
             }}
             onDragOver={(e) => {
-              if (result || busy === 'dispatch' || !isFileDrag(e)) return
+              if (result || busy || !isFileDrag(e)) return
               e.preventDefault()
               e.dataTransfer.dropEffect = 'copy'
               if (!dragOver) setDragOver(true)
@@ -642,7 +642,7 @@ export default function InvoiceUploadPage() {
               dragDepth.current = Math.max(0, dragDepth.current - 1)
               if (!dragDepth.current) setDragOver(false)
             }}
-            onDrop={(e) => (result || busy === 'dispatch' ? undefined : onDrop(e))}
+            onDrop={(e) => (result || busy ? undefined : onDrop(e))}
           >
             {result ? (
               <DispatchResultPanel view={result.view} preExcluded={result.excluded.length} />

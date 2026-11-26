@@ -1,16 +1,15 @@
 // 포장 그룹 서비스 (5장) — 불러오기·번호 발급·목록·합포장·인라인 편집
-import { getDb, nowIso, tx } from '../db'
+import { getDb, nowIso, selectIn, tx } from '../db'
 import { getSettings } from '../services/config'
 import { addOrderHistory } from '../services/jobs'
 import { UserError } from '../ipc'
-import { josa, stampTokens } from '@shared/format'
+import { charLen, josa, stampTokens } from '@shared/format'
 import type { CarrierKey } from '@shared/constants'
-import type { FareType } from '@shared/settings'
+import { FARE_TYPES, type FareType } from '@shared/settings'
 import type { LoadResult, PackageLine, PackageListResult, PackagePatch, PackageRow, PackageStatus, PackageWarning } from '@shared/ipc/invoice'
 import { bundleKeyOf } from '../services/addressHash'
 import { contentsSummary, formatPackageNo, joinMemos, lineText, packageLabelName, remoteArea, type LineSource } from './rules'
 
-const FARE_TYPES: FareType[] = ['신용', '선불', '착불']
 const SHIPPED_UI = ['DELIVERING', 'DELIVERED', 'DECIDED']
 const CANCEL_UI = 'CANCEL_REQ'
 
@@ -189,24 +188,12 @@ function loadMembers(packageNos: string[] | null): MemberDbRow[] {
   if (packageNos === null) {
     return db.prepare(`${base} WHERE p.dissolved_at IS NULL ORDER BY pi.package_no, pi.rowid`).all() as MemberDbRow[]
   }
-  if (!packageNos.length) return []
-  const out: MemberDbRow[] = []
-  for (let i = 0; i < packageNos.length; i += 500) {
-    const chunk = packageNos.slice(i, i + 500)
-    out.push(...(db.prepare(`${base} WHERE pi.package_no IN (${chunk.map(() => '?').join(',')}) ORDER BY pi.package_no, pi.rowid`).all(...chunk) as MemberDbRow[]))
-  }
-  return out
+  return selectIn<MemberDbRow>(packageNos, (ph) => `${base} WHERE pi.package_no IN ${ph} ORDER BY pi.package_no, pi.rowid`)
 }
 
 function loadPackages(packageNos: string[] | null): PackageDbRow[] {
-  const db = getDb()
-  if (packageNos === null) return db.prepare(`SELECT * FROM packages WHERE dissolved_at IS NULL ORDER BY package_no`).all() as PackageDbRow[]
-  const out: PackageDbRow[] = []
-  for (let i = 0; i < packageNos.length; i += 500) {
-    const chunk = packageNos.slice(i, i + 500)
-    out.push(...(db.prepare(`SELECT * FROM packages WHERE package_no IN (${chunk.map(() => '?').join(',')})`).all(...chunk) as PackageDbRow[]))
-  }
-  return out
+  if (packageNos === null) return getDb().prepare(`SELECT * FROM packages WHERE dissolved_at IS NULL ORDER BY package_no`).all() as PackageDbRow[]
+  return selectIn<PackageDbRow>(packageNos, (ph) => `SELECT * FROM packages WHERE package_no IN ${ph}`)
 }
 
 function levelOf(v: string | null): PackageLine['level'] {
@@ -259,7 +246,7 @@ function buildRow(p: PackageDbRow, membersRaw: MemberDbRow[]): PackageRow {
   const first = members[0]
   const orderIds: string[] = []
   for (const m of members) if (!orderIds.includes(m.order_id)) orderIds.push(m.order_id)
-  const labelAuto = packageLabelName(sources, s.print.labelRule, s.print.labelFixedText, s.print.labelMaxLength, s.print.labelMulti, s.print.labelQty)
+  const labelAuto = packageLabelName(sources, s.print)
   const memoAuto = joinMemos(members.map((m) => m.delivery_memo))
   const cancelRequested = members.some((m) => m.ui_status === CANCEL_UI)
   const allShipped = members.length > 0 && members.every((m) => SHIPPED_UI.includes(m.ui_status))
@@ -520,7 +507,7 @@ export function updatePackages(packageNos: string[], patch: PackagePatch): { upd
     const parts = raw.split(/\r\n|\r|\n/).map((x) => x.trim()).filter(Boolean)
     const v = labelMulti === 'newline' ? parts.join('\n') : parts.join(' ')
     if (labelMulti === 'newline' && parts.length > 20) throw new UserError('물품명 줄이 너무 많습니다. (최대 20줄)')
-    const longest = Math.max(0, ...(labelMulti === 'newline' ? parts : [v]).map((x) => Array.from(x).length))
+    const longest = Math.max(0, ...(labelMulti === 'newline' ? parts : [v]).map(charLen))
     if (longest > Math.max(max, 1) * 2) throw new UserError(`물품명이 너무 깁니다. (글자수 제한 ${max}자)`)
     sets.push('label_name = ?')
     vals.push(v || null)
@@ -533,15 +520,17 @@ export function updatePackages(packageNos: string[], patch: PackagePatch): { upd
   if (!sets.length) return { updated: 0, reexportMarked: 0 }
   return tx(() => {
     const rows = getPackageRows([...new Set(packageNos)])
+    const upd = db.prepare(`UPDATE packages SET ${sets.join(', ')} WHERE package_no = ?`)
+    const mark = db.prepare(`UPDATE packages SET needs_reexport = 1 WHERE package_no = ?`)
     let updated = 0
     let reexportMarked = 0
     for (const r of rows) {
       ensureMutable(r)
-      db.prepare(`UPDATE packages SET ${sets.join(', ')} WHERE package_no = ?`).run(...vals, r.packageNo)
+      upd.run(...vals, r.packageNo)
       updated++
       // 이미 엑셀을 만든 포장의 송장 값이 바뀌면 재작성 필요
       if (r.status === 'exported' && !r.needsReexport) {
-        db.prepare(`UPDATE packages SET needs_reexport = 1 WHERE package_no = ?`).run(r.packageNo)
+        mark.run(r.packageNo)
         reexportMarked++
       }
     }

@@ -44,7 +44,6 @@
 .dt-tr.row-danger { background-color: var(--danger-row); }
 .dt-tr.row-warn { background-color: var(--warn-tint); }
 .dt-tr.row-muted { color: var(--text-3); }
-.dt-tr.row-bold { font-weight: 700; }
 
 .dt-td {
   display: flex; align-items: center; padding: 0 8px; flex: none; min-width: 0; overflow: hidden; white-space: nowrap;

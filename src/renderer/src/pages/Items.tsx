@@ -1,5 +1,5 @@
 // 상품 (8장) — 상품 > 옵션 / 추가상품 트리, 표시명·송장 물품명·피킹 순서 인라인 수정, 엑셀 내보내기·가져오기
-import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ChevronsDownUp, ChevronsUpDown, FileDown, FileUp, History } from 'lucide-react'
 import { StatusBar, Toolbar } from '@/components/Layout'
 import { DataTable, type Column } from '@/components/DataTable'
@@ -8,6 +8,7 @@ import { CountTable, useDialog } from '@/components/Modal'
 import { useToast } from '@/components/Toast'
 import { api } from '@/lib/api'
 import { useIpc } from '@/hooks/useIpc'
+import { useCommitInput } from '@/hooks/useCommitInput'
 import { fmtDate, won } from '@shared/format'
 import type { ItemPatch, ItemRow } from '@shared/ipc/analytics'
 import './analytics/analytics.css'
@@ -286,22 +287,8 @@ export default function ItemsPage() {
 
 /** 셀 안 텍스트 편집 — Enter·포커스 이동 시 저장, Esc 되돌리기 */
 function EditText({ value, placeholder, onSave, ariaLabel }: { value: string | null; placeholder: string; onSave: (v: string | null) => void; ariaLabel: string }) {
-  const [text, setText] = useState(value ?? '')
-  useEffect(() => setText(value ?? ''), [value])
-  const commit = () => {
-    const v = text.replace(/\s+/g, ' ').trim()
-    if (v !== (value ?? '')) onSave(v || null)
-    else if (text !== (value ?? '')) setText(value ?? '')
-  }
-  const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-    if (e.key === 'Escape') {
-      setText(value ?? '')
-      e.stopPropagation()
-      requestAnimationFrame(() => (e.target as HTMLInputElement).blur())
-    }
-  }
-  return <input className="cell-input" value={text} placeholder={placeholder} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={onKey} aria-label={ariaLabel} maxLength={200} />
+  const input = useCommitInput(value ?? '', (v) => onSave(v || null), (s) => s.replace(/\s+/g, ' ').trim())
+  return <input {...input} className="cell-input" placeholder={placeholder} aria-label={ariaLabel} maxLength={200} />
 }
 
 function buildTree(rows: ItemRow[]): Node[] {

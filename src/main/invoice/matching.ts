@@ -1,13 +1,12 @@
 // 매칭 미리보기 (6장 3단계, 6-1 판정) — 결과 파일 행 → 포장 그룹별 판정
-import { getDb } from '../db'
+import { getDb, selectIn } from '../db'
 import { getSettings } from '../services/config'
-import { DISPATCH_BLOCK_CLAIM_STATUS, type CarrierKey } from '@shared/constants'
+import { type CarrierKey, DISPATCH_BLOCK_CLAIM_STATUS, PACKAGE_NO_RE } from '@shared/constants'
 import type { MultiBoxRule } from '@shared/settings'
 import type { MatchRequest, MatchResult, MatchRow, MatchTracking, MatchVerdict, PackageRow, TrackingRole } from '@shared/ipc/invoice'
 import { MATCH_VERDICT_LABEL } from '@shared/ipc/invoice'
 import { getPackageRows } from './packages'
 import { readResultGrid, carrierDigits, detectColumns, digitsOnly, isTrackingValue, namesMatch } from './resultFile'
-import { PACKAGE_NO_RE } from './rules'
 
 export interface FileRow {
   /** 원본 행 번호(1부터) */
@@ -62,11 +61,7 @@ function dbLookup(keys: string[]): PackageLookup {
   const db = getDb()
   const nos = [...new Set(keys.filter((k) => PACKAGE_NO_RE.test(k)))]
   const rows = new Map(getPackageRows(nos).map((r) => [r.packageNo, r]))
-  const dissolved = new Set<string>()
-  for (const n of nos) {
-    const p = db.prepare(`SELECT dissolved_at FROM packages WHERE package_no = ?`).get(n) as { dissolved_at: string | null } | undefined
-    if (p?.dissolved_at) dissolved.add(n)
-  }
+  const dissolved = new Set(selectIn<{ package_no: string }>(nos, (ph) => `SELECT package_no FROM packages WHERE dissolved_at IS NOT NULL AND package_no IN ${ph}`).map((r) => r.package_no))
   const poStmt = db.prepare(`SELECT package_no FROM v_active_package_items WHERE product_order_id = ? LIMIT 1`)
   return {
     byNo(no) {

@@ -18,24 +18,31 @@ const MENU: { id: PageId; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'jobs', label: '처리 내역', icon: History }
 ]
 
-export function TitleBar() {
-  const { page, navigate, badges, sync } = useApp()
+/** 창 최대화·전체 화면 상태 (타이틀바 공용) */
+function useWindowState(): { maximized: boolean; macClass: string } {
   const [maximized, setMaximized] = useState(false)
-  const [, tick] = useState(0)
+  const [fullscreen, setFullscreen] = useState(false)
   useEffect(() => {
     void api('win:isMaximized').then(setMaximized)
-    const off = onEvent('win:maximized', setMaximized)
+    const offs = [onEvent('win:maximized', setMaximized), onEvent('win:fullscreen', setFullscreen)]
+    return () => offs.forEach((off) => off())
+  }, [])
+  return { maximized, macClass: isMac ? (fullscreen ? 'mac fullscreen' : 'mac') : '' }
+}
+
+export function TitleBar() {
+  const { page, navigate, badges, sync } = useApp()
+  const { maximized, macClass } = useWindowState()
+  const [, tick] = useState(0)
+  useEffect(() => {
     const t = setInterval(() => tick((x) => x + 1), 30_000)
-    return () => {
-      off()
-      clearInterval(t)
-    }
+    return () => clearInterval(t)
   }, [])
 
   const refresh = () => void api('sync:run', { reason: 'manual' }).catch(() => {})
 
   return (
-    <header className={`titlebar ${isMac ? 'mac' : ''}`} onDoubleClick={(e) => e.target === e.currentTarget && void api('win:toggleMaximize')}>
+    <header className={`titlebar ${macClass}`} onDoubleClick={(e) => e.target === e.currentTarget && void api('win:toggleMaximize')}>
       <div className="tb-left">
         <AppLogo size={26} />
         <span className="tb-name">boks-mart</span>
@@ -116,13 +123,9 @@ export function WindowControls({ maximized, closeOnly }: { maximized?: boolean; 
 
 /** 보조 창(환경설정·출력 미리보기)용 작은 타이틀바 (44px) */
 export function SubTitleBar({ title, children }: { title: string; children?: React.ReactNode }) {
-  const [maximized, setMaximized] = useState(false)
-  useEffect(() => {
-    void api('win:isMaximized').then(setMaximized)
-    return onEvent('win:maximized', setMaximized)
-  }, [])
+  const { maximized, macClass } = useWindowState()
   return (
-    <header className={`titlebar sub ${isMac ? 'mac' : ''}`} onDoubleClick={(e) => e.target === e.currentTarget && void api('win:toggleMaximize')}>
+    <header className={`titlebar sub ${macClass}`} onDoubleClick={(e) => e.target === e.currentTarget && void api('win:toggleMaximize')}>
       <div className="tb-left">
         <AppLogo size={20} />
         <span className="tb-name">{title}</span>

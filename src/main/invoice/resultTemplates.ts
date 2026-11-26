@@ -4,9 +4,9 @@ import { getDb, nowIso } from '../db'
 import { UserError } from '../ipc'
 import { CARRIER_KEYS, type CarrierKey } from '@shared/constants'
 import type { ResultFileInfo, ResultTemplate, ResultTemplateInput, TemplateImportSkip, TemplatePickHow } from '@shared/ipc/invoice'
-import { carrierDigits, detectColumns, detectHeaderRow, readResultGrid, resolveRuleCol, type ColumnSpecs, type Detection } from './resultFile'
-import { str, uniqueImportName } from './templateFile'
-import { josa } from '@shared/format'
+import { carrierDigits, detectColumns, headerInfo, readResultGrid, resolveRuleCol, type ColumnSpecs, type Detection, type HeaderInfo } from './resultFile'
+import { copyName, str, uniqueImportName } from './templateFile'
+import { charLen, josa, normTitle } from '@shared/format'
 
 interface ResultTemplateDbRow {
   id: number
@@ -66,7 +66,7 @@ export function getDefaultResultTemplate(carrier: CarrierKey): ResultTemplate | 
 
 // ── 검사 ──────────────────────────────────────────────────
 
-const normSpec = (s: string) => s.normalize('NFC').replace(/[\s_\-()[\].·:]/g, '').toLowerCase()
+const normSpec = normTitle
 
 /** 열 지정 정리 — '#03' → '#3', 앞뒤 공백 제거. 잘못되면 UserError */
 function cleanSpec(v: unknown, label: string, required: boolean): string | null {
@@ -75,7 +75,7 @@ function cleanSpec(v: unknown, label: string, required: boolean): string | null 
     if (required) throw new UserError(`${label} 열을 지정해 주세요.`)
     return null
   }
-  if (Array.from(s).length > SPEC_MAX) throw new UserError(`${label} 열 이름은 ${SPEC_MAX}자까지 입력할 수 있습니다.`)
+  if (charLen(s) > SPEC_MAX) throw new UserError(`${label} 열 이름은 ${SPEC_MAX}자까지 입력할 수 있습니다.`)
   const m = /^#\s*(\d+)$/.exec(s)
   if (m) {
     const n = Number(m[1])
@@ -99,7 +99,7 @@ export interface CleanResultTemplate {
 export function cleanResultTemplateInput(t: Partial<Record<keyof ResultTemplateInput, unknown>>): CleanResultTemplate {
   const name = str(t.name).normalize('NFC').trim()
   if (!name) throw new UserError('양식 이름을 입력해 주세요.')
-  if (Array.from(name).length > NAME_MAX) throw new UserError(`양식 이름은 ${NAME_MAX}자까지 입력할 수 있습니다.`)
+  if (charLen(name) > NAME_MAX) throw new UserError(`양식 이름은 ${NAME_MAX}자까지 입력할 수 있습니다.`)
   const carrier = str(t.carrier)
   if (!(CARRIER_KEYS as string[]).includes(carrier)) throw new UserError('택배사를 선택해 주세요.')
   const keyCol = cleanSpec(t.keyCol, '고유번호', true)!
@@ -164,10 +164,8 @@ export function duplicateResultTemplate(id: number): ResultTemplate {
   const src = getResultTemplate(id)
   if (!src) throw new UserError('결과 파일 양식을 찾을 수 없습니다.')
   const taken = new Set(listResultTemplates(src.carrier).map((t) => t.name))
-  const base = Array.from(src.name).slice(0, NAME_MAX - 6).join('')
-  let name = `${base} 복사본`
-  for (let i = 2; taken.has(name); i++) name = `${base} 복사본 ${i}`
-  return saveResultTemplate({ name, carrier: src.carrier, keyCol: src.keyCol, trackingCol: src.trackingCol, nameCol: src.nameCol, isDefault: false })
+  return saveResultTemplate({
+    name: copyName(src.name, taken, NAME_MAX), carrier: src.carrier, keyCol: src.keyCol, trackingCol: src.trackingCol, nameCol: src.nameCol, isDefault: false })
 }
 
 export function deleteResultTemplate(id: number): void {
@@ -248,10 +246,7 @@ export function templateFits(t: Pick<ResultTemplate, 'keyCol' | 'trackingCol' | 
  * 자동 선택 — 열이 모두 맞는 양식 중 가장 잘 맞는 것.
  * 열 제목으로 지정한 양식은 제목 행이 있는 파일에만, '#열번호'만 쓴 양식은 제목 행이 없는 파일에만 고른다.
  */
-export function autoPickTemplate(templates: ResultTemplate[], rows: string[][]): ResultTemplate | null {
-  const headerRow = detectHeaderRow(rows)
-  const width = Math.max(0, ...rows.slice(0, 200).map((r) => r.length))
-  const titles = Array.from({ length: width }, (_, i) => (headerRow >= 0 ? (rows[headerRow][i] ?? '') : ''))
+export function autoPickTemplate(templates: ResultTemplate[], { headerRow, width, titles }: HeaderInfo): ResultTemplate | null {
   let best: ResultTemplate | null = null
   let bestScore = -1
   for (const t of templates) {
@@ -281,14 +276,12 @@ export function chooseTemplate(rows: string[][], templateId: number | null | und
     if (!selected) return { template: null, how: null, note: '고른 결과 파일 양식을 찾을 수 없어 자동 감지했습니다. 양식이 삭제되었을 수 있습니다.' }
     return { template: selected, how: 'selected', note: null }
   }
-  const headerRow = detectHeaderRow(rows)
-  const width = Math.max(0, ...rows.slice(0, 200).map((r) => r.length))
-  const titles = Array.from({ length: width }, (_, i) => (headerRow >= 0 ? (rows[headerRow][i] ?? '') : ''))
+  const h = headerInfo(rows)
   const def = carrierTemplates.find((t) => t.isDefault) ?? null
-  if (def && templateFits(def, titles, width)) return { template: def, how: 'default', note: null }
+  if (def && templateFits(def, h.titles, h.width)) return { template: def, how: 'default', note: null }
   const auto = autoPickTemplate(
     carrierTemplates.filter((t) => t.id !== def?.id),
-    rows
+    h
   )
   if (auto) return { template: auto, how: 'auto', note: def ? `기본 양식 ${josa(`‘${def.name}’`, '과/와')} 이 파일의 열이 맞지 않아, 열 제목이 모두 맞는 ${josa(`‘${auto.name}’`, '을/를')} 적용했습니다.` : null }
   if (def) return { template: null, how: null, note: `기본 양식 ‘${def.name}’의 열을 이 파일에서 찾지 못해 자동 감지했습니다.` }

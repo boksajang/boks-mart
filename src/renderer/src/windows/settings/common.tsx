@@ -4,6 +4,7 @@ import { Check, AlertCircle } from 'lucide-react'
 import type { DeepPartial } from '@shared/ipc'
 import type { Settings } from '@shared/settings'
 import { useApp } from '@/lib/app-context'
+import { useCommitInput } from '@/hooks/useCommitInput'
 
 type SaveState = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved'; at: number } | { kind: 'error'; message: string }
 
@@ -125,7 +126,8 @@ export function TextInput({
   maxLength,
   type = 'text',
   className = '',
-  autoFocus
+  autoFocus,
+  trim = true
 }: {
   value: string
   onCommit: (v: string) => void
@@ -135,34 +137,11 @@ export function TextInput({
   type?: 'text' | 'tel'
   className?: string
   autoFocus?: boolean
+  /** false면 앞뒤 공백을 그대로 저장 (구분자 등) */
+  trim?: boolean
 }) {
-  const [v, setV] = useState(value)
-  useEffect(() => setV(value), [value])
-  const commit = () => {
-    const nv = v.trim()
-    if (nv !== value) onCommit(nv)
-    else if (v !== value) setV(value)
-  }
-  return (
-    <input
-      className={`input ${className}`}
-      style={{ width }}
-      type={type}
-      value={v}
-      placeholder={placeholder}
-      maxLength={maxLength}
-      autoFocus={autoFocus}
-      onChange={(e) => setV(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-        if (e.key === 'Escape') {
-          setV(value)
-          ;(e.target as HTMLInputElement).blur()
-        }
-      }}
-    />
-  )
+  const input = useCommitInput(value, onCommit, trim ? (s) => s.trim() : (s) => s)
+  return <input {...input} className={`input ${className}`} style={{ width }} type={type} placeholder={placeholder} maxLength={maxLength} autoFocus={autoFocus} />
 }
 
 export function fmtBytes(n: number): string {

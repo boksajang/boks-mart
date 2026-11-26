@@ -1,7 +1,7 @@
 // 상품(품목) 관리 (8장) — 표시명·송장 물품명·피킹 순서·사용 여부, 엑셀 내보내기·가져오기
-import type { DB } from '../db'
+import { inList, type DB } from '../db'
 import type { ItemPatch, ItemRow, ItemsImportResult } from '@shared/ipc/analytics'
-import { addDays } from '@shared/format'
+import { addDays, cutChars } from '@shared/format'
 
 const EXCLUDED_SQL = `('CANCELED','CANCELED_BY_NOPAYMENT','RETURNED','PAYMENT_WAITING')`
 
@@ -23,7 +23,7 @@ interface RawItem {
 export function listItems(db: DB, today: string, keys?: string[]): ItemRow[] {
   const d30 = addDays(today, -29)
   const d90 = addDays(today, -89)
-  const where = keys?.length ? `WHERE i.item_key IN (${keys.map(() => '?').join(',')})` : ''
+  const where = keys?.length ? `WHERE i.item_key IN ${inList(keys)}` : ''
   const raw = db
     .prepare(
       `SELECT i.item_key, i.level, i.parent_key, i.naver_product_id, i.naver_name, i.display_name, i.label_name, i.pick_order,
@@ -100,7 +100,7 @@ function maxIso(a: string | null, b: string | null): string | null {
 function cleanText(v: unknown): string | null {
   if (v === null || v === undefined) return null
   const s = String(v).normalize('NFC').replace(/\s+/g, ' ').trim()
-  return s ? s.slice(0, 200) : null
+  return s ? cutChars(s, 200) : null
 }
 
 /** 피킹 순서: 빈 값 → null, 정수 아니면 undefined(잘못된 값) */
@@ -190,19 +190,20 @@ export function itemsSheetRows(db: DB): Record<string, string | number | null>[]
   return out
 }
 
-const HEADER_ALIASES: Record<'key' | 'displayName' | 'labelName' | 'pickOrder', string[]> = {
-  key: ['키', 'item_key', 'key', '품목키', '품목 키'],
-  displayName: ['표시명'],
-  labelName: ['송장 물품명', '송장물품명', '물품명'],
-  pickOrder: ['피킹 순서', '피킹순서']
-}
-
 function norm(s: unknown): string {
   return String(s ?? '')
     .normalize('NFC')
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase()
+}
+
+/** 머리글 별칭 (비교용으로 미리 정규화) */
+const HEADER_ALIASES: Record<'key' | 'displayName' | 'labelName' | 'pickOrder', string[]> = {
+  key: ['키', 'item_key', 'key', '품목키', '품목 키'].map(norm),
+  displayName: ['표시명'].map(norm),
+  labelName: ['송장 물품명', '송장물품명', '물품명'].map(norm),
+  pickOrder: ['피킹 순서', '피킹순서'].map(norm)
 }
 
 /**
@@ -218,7 +219,7 @@ export function applyItemsImport(db: DB, table: unknown[][]): ItemsImportResult 
     const row = (table[i] ?? []).map(norm)
     const found: Partial<Record<keyof typeof HEADER_ALIASES, number>> = {}
     for (const [field, aliases] of Object.entries(HEADER_ALIASES) as [keyof typeof HEADER_ALIASES, string[]][]) {
-      const ix = row.findIndex((c) => aliases.map(norm).includes(c))
+      const ix = row.findIndex((c) => aliases.includes(c))
       if (ix >= 0) found[field] = ix
     }
     if (found.key !== undefined) {

@@ -1,5 +1,5 @@
 // 기반 IPC 핸들러 등록
-import { app, BrowserWindow, dialog, shell } from 'electron'
+import { app, dialog, shell } from 'electron'
 import fs from 'node:fs'
 import { handle, notifyChanged, UserError } from './ipc'
 import { fromAppRelative, getPaths, toAppRelative } from './appPaths'
@@ -55,10 +55,6 @@ export function registerCoreIpc(): void {
     await shell.openExternal(url)
   })
   handle('app:checkUpdate', () => checkForUpdate())
-  handle('app:relaunch', () => {
-    app.relaunch()
-    app.exit(0)
-  })
 
   handle('win:minimize', (_r, { win }) => win?.minimize())
   handle('win:toggleMaximize', (_r, { win }) => {
@@ -85,7 +81,6 @@ export function registerCoreIpc(): void {
     }
     if (patch?.shipping) refreshBadges()
     notifyChanged('settings')
-    for (const w of BrowserWindow.getAllWindows()) w.webContents.send('evt:settings:changed', null)
     return next
   })
 

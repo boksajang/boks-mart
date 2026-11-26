@@ -1,6 +1,8 @@
 // 송장 만들기 규칙 — 내용물 줄, 송장 물품명(8장 결정 순서), 배송메시지, 합포장 키, 도서산간 판정
 // DB·Electron에 의존하지 않는 순수 함수 (단위 테스트 대상)
-import type { LabelMulti, LabelQty, LabelRule } from '@shared/settings'
+import { formatLabel, type LabelItem, type LabelOptions } from '@shared/label'
+import type { LabelRule, Settings } from '@shared/settings'
+import { cutChars } from '@shared/format'
 
 export interface LineSource {
   productOrderId: string
@@ -29,12 +31,6 @@ export function contentsSummary(lines: string[], maxLines = 3): string {
   return [...keep, `외 ${lines.length - keep.length}건`].join('\n')
 }
 
-/** 글자 수(코드포인트) 기준 자르기 */
-export function cutChars(s: string, max: number): string {
-  const arr = Array.from(s)
-  return arr.length <= max ? s : arr.slice(0, Math.max(0, max)).join('')
-}
-
 /** 품목 하나의 송장 물품명 (품목 지정값 → 환경설정 규칙) */
 export function itemLabelName(l: LineSource, rule: LabelRule, fixedText: string): string {
   if (l.itemLabel && l.itemLabel.trim()) return l.itemLabel.trim()
@@ -51,76 +47,24 @@ export function itemLabelName(l: LineSource, rule: LabelRule, fixedText: string)
   }
 }
 
-const charLen = (s: string) => Array.from(s).length
-
-/** 수량 표기 — ' [2]' / ' x 2' / ' - 2' (표기 안 함이면 '') */
-export function qtyMark(qty: number, mode: LabelQty): string {
-  switch (mode) {
-    case 'bracket':
-      return ` [${qty}]`
-    case 'times':
-      return ` x ${qty}`
-    case 'dash':
-      return ` - ${qty}`
-    default:
-      return ''
-  }
-}
-
-interface LabelItem {
-  name: string
-  qty: number
-}
-
-/** 이름 + 수량 표기(+ 꼬리말)를 글자수 제한 안에 — 이름 쪽을 줄여 수량·꼬리말은 남긴다 */
-function fitItem(it: LabelItem, qty: LabelQty, max: number, tail = ''): string {
-  const keep = qtyMark(it.qty, qty) + tail
-  const room = max - charLen(keep)
-  if (room <= 0) return cutChars(it.name + keep, max)
-  return cutChars(it.name, room) + keep
-}
-
 /**
- * 포장의 송장 물품명 (서로 다른 이름 기준 — 이름이 같은 품목은 수량을 더해 하나로).
+ * 포장의 송장 물품명 — 이름이 같은 품목은 수량을 더해 하나로 묶고 환경설정 방식으로 조합(formatLabel).
  * 고정 문구 규칙에서 품목 지정값이 없으면 고정 문구만 넣는다(수량 표기 없음).
- * 여러 품목일 때 multi:
- *  - suffix  : 첫 품목 + ' 외 n건' — 전체를 글자수 제한으로 자름
- *  - slash   : '수건 / 텀블러 / 칫솔' — 제한을 넘으면 들어가는 만큼 나열하고 ' 외 n건'
- *  - newline : 품목마다 줄바꿈(엑셀 셀 안 Enter) — 줄마다 글자수 제한
- * qty: 품목마다 수량 표기 — '수건 [2]' / '수건 x 2' / '수건 - 2'
  */
-export function packageLabelName(
-  lines: LineSource[],
-  rule: LabelRule,
-  fixedText: string,
-  maxLength: number,
-  multi: LabelMulti = 'suffix',
-  qty: LabelQty = 'none'
-): string {
-  if (!lines.length) return ''
+export function packageLabelName(lines: LineSource[], o: LabelOptions & Pick<Settings['print'], 'labelRule' | 'labelFixedText'>): string {
   const items: LabelItem[] = []
   for (const l of lines) {
-    const n = itemLabelName(l, rule, fixedText)
-    if (!n) continue
+    const name = itemLabelName(l, o.labelRule, o.labelFixedText)
+    if (!name) continue
+    const hit = items.find((x) => x.name === name)
     const q = Math.max(0, Number(l.quantity) || 0)
-    const hit = items.find((x) => x.name === n)
     if (hit) hit.qty += q
-    else items.push({ name: n, qty: q })
+    else items.push({ name, qty: q })
   }
-  if (!items.length) return ''
-  const allFixed = rule === 'fixed' && lines.every((l) => !(l.itemLabel && l.itemLabel.trim()))
-  const max = Math.max(1, maxLength || 30)
-  if (allFixed) return cutChars(items[0].name, max)
-  if (items.length === 1) return fitItem(items[0], qty, max)
-  if (multi === 'newline') return items.map((it) => fitItem(it, qty, max)).join('\n')
-  const full = items.map((it) => it.name + qtyMark(it.qty, qty))
-  if (multi === 'slash') {
-    for (let k = items.length; k >= 2; k--) {
-      const text = full.slice(0, k).join(' / ') + (k < items.length ? ` 외 ${items.length - k}건` : '')
-      if (charLen(text) <= max) return text
-    }
+  if (items.length && o.labelRule === 'fixed' && lines.every((l) => !l.itemLabel?.trim())) {
+    return cutChars(items[0].name, Math.max(1, o.labelMaxLength || 30))
   }
-  return fitItem(items[0], qty, max, ` 외 ${items.length - 1}건`)
+  return formatLabel(items, o)
 }
 
 /** 배송메시지 — 서로 다른 메시지를 ' / '로 연결 */
@@ -179,9 +123,6 @@ export function remoteArea(zip: string | null | undefined): string | null {
   for (const [a, b, name] of REMOTE_ZIP_RANGES) if (n >= a && n <= b) return name
   return null
 }
-
-/** 포장번호 형식 YYMMDD-NNN */
-export const PACKAGE_NO_RE = /^\d{6}-\d{3,4}$/
 
 export function formatPackageNo(ymd: string, seq: number): string {
   return `${ymd}-${String(seq).padStart(3, '0')}`

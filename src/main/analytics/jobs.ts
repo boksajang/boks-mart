@@ -1,5 +1,5 @@
 // 처리 내역 조회 (9장) — 작업 목록·건별 상세
-import type { DB } from '../db'
+import { inList, type DB } from '../db'
 import { JOB_TYPES, naverErrorText, type JobType } from '@shared/constants'
 import { kstEndIso, kstStartIso } from '@shared/format'
 import type { JobDetail, JobItemRow, JobRow, JobsListRequest } from '@shared/ipc/analytics'
@@ -52,7 +52,7 @@ export function listJobs(db: DB, req: JobsListRequest): { rows: JobRow[]; trunca
   const params: unknown[] = [new Date(kstStartIso(req.from)).toISOString(), new Date(kstEndIso(req.to)).toISOString()]
   const types = (req.types ?? []).filter((t) => t in JOB_TYPES)
   if (types.length) {
-    where.push(`j.type IN (${types.map(() => '?').join(',')})`)
+    where.push(`j.type IN ${inList(types)}`)
     params.push(...types)
   }
   if (req.failedOnly) where.push('j.failed > 0')

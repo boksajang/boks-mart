@@ -1,6 +1,8 @@
 // 양식 파일(.json) 형식 — 택배 엑셀 양식·결과 파일 양식을 다른 PC로 옮길 때 쓰는 파일 (DB·Electron 의존 없음)
 import { UserError } from '../ipc'
 import { EXPORT_TEMPLATE_FILE_FORMAT, RESULT_TEMPLATE_FILE_FORMAT } from '@shared/ipc/invoice'
+import { APP_NAME } from '@shared/constants'
+import { charLen, cutChars } from '@shared/format'
 
 export type TemplateFileKind = 'export' | 'result'
 
@@ -14,7 +16,7 @@ const KIND_PLACE: Record<TemplateFileKind, string> = { export: '환경설정 ›
 
 /** 양식 목록 → 파일 내용 */
 export function serializeTemplateFile(kind: TemplateFileKind, templates: unknown[]): string {
-  return JSON.stringify({ format: FORMAT[kind], version: TEMPLATE_FILE_VERSION, app: 'boks-mart', exportedAt: new Date().toISOString(), templates }, null, 2) + '\n'
+  return JSON.stringify({ format: FORMAT[kind], version: TEMPLATE_FILE_VERSION, app: APP_NAME, exportedAt: new Date().toISOString(), templates }, null, 2) + '\n'
 }
 
 /** 파일 내용 → 양식 항목 목록 (형식 검사만, 항목 검사는 각 양식 모듈이 한다) */
@@ -37,14 +39,23 @@ export function parseTemplateFile(kind: TemplateFileKind, text: string): unknown
   return d.templates
 }
 
-/** 겹치지 않는 이름 — '이름 (가져옴)', '이름 (가져옴 2)' … */
-export function uniqueImportName(name: string, taken: Set<string>, maxLength = 40): string {
-  if (!taken.has(name)) return name
+/** 겹치지 않는 이름 — 이름 + 꼬리말(1, 2, …)을 글자수 제한 안에서 (이름 쪽을 줄임) */
+function uniqueName(name: string, taken: Set<string>, maxLength: number, suffix: (i: number) => string): string {
   for (let i = 1; ; i++) {
-    const suffix = i === 1 ? ' (가져옴)' : ` (가져옴 ${i})`
-    const n = Array.from(name).slice(0, Math.max(1, maxLength - Array.from(suffix).length)).join('') + suffix
+    const tail = suffix(i)
+    const n = cutChars(name, Math.max(1, maxLength - charLen(tail))) + tail
     if (!taken.has(n)) return n
   }
+}
+
+/** 가져온 양식 이름 — 겹치면 '이름 (가져옴)', '이름 (가져옴 2)' … */
+export function uniqueImportName(name: string, taken: Set<string>, maxLength = 40): string {
+  return taken.has(name) ? uniqueName(name, taken, maxLength, (i) => (i === 1 ? ' (가져옴)' : ` (가져옴 ${i})`)) : name
+}
+
+/** 복제한 양식 이름 — '이름 복사본', '이름 복사본 2' … */
+export function copyName(name: string, taken: Set<string>, maxLength = 40): string {
+  return uniqueName(name, taken, maxLength, (i) => (i === 1 ? ' 복사본' : ` 복사본 ${i}`))
 }
 
 /** 문자열 항목 읽기 */

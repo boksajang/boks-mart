@@ -13,7 +13,7 @@ import { useApp } from '@/lib/app-context'
 import { SELLER_CENTER_URLS } from '@shared/constants'
 import { won } from '@shared/format'
 import type { ActionOutcomeDto } from '@shared/ipc/naver'
-import type { OrderRow, OrdersTab, PrepareActionRes } from '@shared/ipc/orders'
+import { ORDERS_TABS, type OrderRow, type OrdersTab, type PrepareActionRes } from '@shared/ipc/orders'
 import TrackingChangeDialog from '@/pages/invoice/TrackingChangeDialog'
 import AddressChangeDialog from './orders/AddressChangeDialog'
 import OrderDetailDialog from './orders/OrderDetailDialog'
@@ -24,7 +24,6 @@ import { buildColumns, buildTree, DEFAULT_SORT, GROUP_PREFIX, type TRow } from '
 import { errorMessage, isPending, TAB_LABEL } from './orders/common'
 import './orders/orders.css'
 
-const TABS: OrdersTab[] = ['new', 'ready', 'cancel', 'shipped', 'all']
 
 const DEFAULT_PERIODS: Record<OrdersTab, PeriodValue> = {
   new: makePeriod('all'),
@@ -68,7 +67,7 @@ export default function OrdersPage() {
     setConflictOnly(onlyConflict)
     // 충돌 건은 신규·배송준비 어디에나 있을 수 있으므로 전체 탭에서 모아 보여 준다
     if (onlyConflict) changeTab('all')
-    else if (nav.tab && (TABS as string[]).includes(nav.tab)) changeTab(nav.tab as OrdersTab)
+    else if (nav.tab && (ORDERS_TABS as string[]).includes(nav.tab)) changeTab(nav.tab as OrdersTab)
     if (nav.params?.search !== undefined) setSearch(nav.params.search)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nav])

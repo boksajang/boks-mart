@@ -1,15 +1,19 @@
 import type { CarrierKey } from './constants'
+import { DEFAULT_LABEL_SEPARATOR } from './label'
 
-export type FareType = '신용' | '선불' | '착불'
+export const FARE_TYPES = ['신용', '선불', '착불'] as const
+export type FareType = (typeof FARE_TYPES)[number]
 export type ThemeMode = 'system' | 'light' | 'dark'
 export type FontSize = 'small' | 'normal' | 'large'
 export type BundleMode = 'app' | 'carrier' | 'none'
 export type MultiBoxRule = 'first' | 'last' | 'ask'
 export type LabelRule = 'productName' | 'displayName' | 'displayNameOption' | 'fixed'
-/** 여러 품목일 때 송장 물품명: 첫 품목 외 N건 / '/'로 구분 / 셀 안 줄바꿈 */
-export type LabelMulti = 'suffix' | 'slash' | 'newline'
+/** 여러 품목일 때 송장 물품명: 첫 품목 외 N건 / 구분자로 나열 / 셀 안 줄바꿈 */
+export const LABEL_MULTI = ['suffix', 'join', 'newline'] as const
+export type LabelMulti = (typeof LABEL_MULTI)[number]
 /** 송장 물품명의 품목별 수량 표기: 안 함 / 품명 [2] / 품명 x 2 / 품명 - 2 */
-export type LabelQty = 'none' | 'bracket' | 'times' | 'dash'
+export const LABEL_QTY = ['none', 'bracket', 'times', 'dash'] as const
+export type LabelQty = (typeof LABEL_QTY)[number]
 export type PickingSort = 'pickOrder' | 'displayName' | 'quantity'
 export type PackingUnit = 'combined' | 'perPackage'
 export type SalesBasis = 'payment' | 'dispatch'
@@ -51,6 +55,8 @@ export interface Settings {
     labelMaxLength: number
     labelMulti: LabelMulti
     labelQty: LabelQty
+    /** 구분자로 나열할 때 품목 사이 글자 (앞뒤 공백 포함 그대로) */
+    labelSeparator: string
     pickingSort: PickingSort
     packingUnit: PackingUnit
     storeName: string
@@ -106,6 +112,7 @@ export const DEFAULT_SETTINGS: Settings = {
     labelMaxLength: 30,
     labelMulti: 'suffix',
     labelQty: 'none',
+    labelSeparator: DEFAULT_LABEL_SEPARATOR,
     pickingSort: 'pickOrder',
     packingUnit: 'combined',
     storeName: '',
@@ -152,7 +159,13 @@ export function mergeSettings(base: Settings, patch: unknown): Settings {
     }
   }
   if (patch && typeof patch === 'object') walk(out, patch as Record<string, unknown>)
-  return out as unknown as Settings
+  const s = out as unknown as Settings
+  // 예전 이름('/'로 구분 → 구분자로 나열)·목록에 없는 값 보정
+  if ((s.print.labelMulti as string) === 'slash') s.print.labelMulti = 'join'
+  if (!LABEL_MULTI.includes(s.print.labelMulti)) s.print.labelMulti = base.print.labelMulti
+  if (!LABEL_QTY.includes(s.print.labelQty)) s.print.labelQty = base.print.labelQty
+  if (typeof s.print.labelSeparator !== 'string') s.print.labelSeparator = base.print.labelSeparator
+  return s
 }
 
 /** 연결 정보(config.json) — DB와 별도로 파일에 둔다 */

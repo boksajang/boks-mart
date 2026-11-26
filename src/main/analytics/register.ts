@@ -10,16 +10,17 @@ import { getSettings } from '../services/config'
 import { computeBadges } from '../services/status'
 import { recordJob } from '../services/jobs'
 import { openPrintPreview } from '../print/printer'
-import { resolveOutputDir, safeFileName } from '../appPaths'
-import { stampTokens, todayKst } from '@shared/format'
+import { resolveOutputDir } from '../appPaths'
+import { safeFileName } from '@shared/format'
+import { stampTokens, todayKst, YMD_RE } from '@shared/format'
 import type { SalesBasis } from '@shared/settings'
 import type { StatsRequest } from '@shared/ipc/analytics'
 import { dashboard, productOptions, statsDaily, statsItems, statsMonthly, type SalesConfig } from './sales'
 import { applyItemsImport, ITEMS_SHEET_COLUMNS, itemsSheetRows, listItems, updateItem } from './items'
 import { jobDetail, listJobs } from './jobs'
 import { buildPrintTableHtml, STATS_PRINT_CSS } from './print'
+import { APP_NAME } from '@shared/constants'
 
-const YMD_RE = /^\d{4}-\d{2}-\d{2}$/
 
 function salesConfig(basisOverride?: SalesBasis): SalesConfig {
   const s = getSettings().sales
@@ -94,7 +95,7 @@ export function register(): void {
     if (res.canceled || !res.filePath) return { saved: false }
 
     const wb = new ExcelJS.Workbook()
-    wb.creator = 'boks-mart'
+    wb.creator = APP_NAME
     const ws = wb.addWorksheet('상품', { views: [{ state: 'frozen', ySplit: 1 }] })
     ws.columns = ITEMS_SHEET_COLUMNS.map((c) => ({ header: c.title, key: c.id, width: c.width }))
     for (const r of rows) ws.addRow(r)

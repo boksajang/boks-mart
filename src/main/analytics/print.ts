@@ -1,15 +1,8 @@
 // 현황 표 A4 출력 — 화면에서 보낸 표 데이터를 흰 바탕 출력물 HTML로 만든다.
 import type { PrintTableRequest } from '@shared/ipc/analytics'
-import { fmtDateTime } from '@shared/format'
+import { escHtml, fmtDateTime } from '@shared/format'
 
-/** HTML 이스케이프 (printer.esc와 동일 — 단위 테스트에서 electron 없이 쓰기 위해 분리) */
-function esc(v: unknown): string {
-  return String(v ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
+const esc = escHtml
 
 export const STATS_PRINT_CSS = `
 .print-doc table.stats { font-size: 8.6pt; }

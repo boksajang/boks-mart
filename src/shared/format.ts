@@ -1,4 +1,5 @@
 // 표시 형식 — 금액·날짜 (main·renderer 공용). 시각은 모두 한국 시간(KST, UTC+9) 기준.
+import { carrierLabel, type CarrierKey } from './constants'
 
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000
 
@@ -36,7 +37,8 @@ export function kstParts(v: string | number | Date): {
   }
 }
 
-const p2 = (n: number) => String(n).padStart(2, '0')
+/** 두 자리 0 채움 */
+export const p2 = (n: number): string => String(n).padStart(2, '0')
 
 /** YYYY-MM-DD HH:mm */
 export function fmtDateTime(v: string | null | undefined): string {
@@ -95,6 +97,9 @@ export function daysInMonth(ym: string): number {
   const [y, m] = ym.split('-').map(Number)
   return new Date(Date.UTC(y, m, 0)).getUTCDate()
 }
+
+/** 그 달 말일 'YYYY-MM-DD' */
+export const monthEnd = (ym: string): string => `${ym}-${p2(daysInMonth(ym))}`
 
 /** KST 날짜의 00:00을 ISO(+09:00) 문자열로 */
 export function kstStartIso(ymd: string): string {
@@ -186,4 +191,48 @@ export function josa(word: string, pair: '을/를' | '이/가' | '은/는' | '�
     if (code >= 0xac00 && code <= 0xd7a3 && (code - 0xac00) % 28 === 8) return word + withoutF
   }
   return word + (hasFinalConsonant(word) ? withF : withoutF)
+}
+
+/** 글자 수(코드포인트) */
+export const charLen = (s: string): number => Array.from(s).length
+
+/** 글자 수(코드포인트) 기준 자르기 */
+export function cutChars(s: string, max: number): string {
+  const arr = Array.from(s)
+  return arr.length <= max ? s : arr.slice(0, Math.max(0, max)).join('')
+}
+
+/** 'YYYY-MM-DD' */
+export const YMD_RE = /^\d{4}-\d{2}-\d{2}$/
+
+/** 엑셀 열 제목 비교용 — 공백·기호 제거, 소문자 (main 감지와 renderer 미리보기가 같은 규칙) */
+export const normTitle = (s: string): string =>
+  s
+    .normalize('NFC')
+    .replace(/[\s_\-()[\].·:]/g, '')
+    .toLowerCase()
+
+/** 파일명 한글 정규화(macOS NFD 대응) + 금지문자 제거 */
+export function safeFileName(name: string): string {
+  return name
+    .normalize('NFC')
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
+    .trim()
+}
+
+/** 택배 엑셀 파일명 — 패턴의 {택배사}·{양식}·{YYMMDD}… 치환 (저장과 설정 화면 미리보기 공용) */
+export function makeExportFileName(pattern: string, t: { carrier: CarrierKey; name: string }, now: Date = new Date()): string {
+  const tk = stampTokens(now)
+  const map: Record<string, string> = { 택배사: carrierLabel(t.carrier).replace(/택배$/, '') || t.name, 양식: t.name, ...tk }
+  const out = (pattern || '{택배사}_{YYMMDD}_{HHmm}').trim().replace(/\{([^{}]+)\}/g, (m, k: string) => map[k.trim()] ?? m)
+  return safeFileName(out) || `택배접수_${tk.YYMMDD}_${tk.HHmm}`
+}
+
+/** HTML 이스케이프 — 출력물 템플릿 */
+export function escHtml(v: unknown): string {
+  return String(v ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
 }

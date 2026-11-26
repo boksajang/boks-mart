@@ -31,10 +31,6 @@ export function setLastError(message: string | null): boolean {
   return isNew
 }
 
-export function getLastError(): string | null {
-  return mem.lastError
-}
-
 /** 인증 실패 여부 — 연결 상태 'error' 표시용 */
 export function noteApiOutcome(err: NaverApiError | null): void {
   if (!err) mem.authFailed = false

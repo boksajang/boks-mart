@@ -4,9 +4,9 @@ import * as cptable from 'xlsx/dist/cpexcel'
 import fs from 'node:fs'
 import path from 'node:path'
 import { UserError } from '../ipc'
-import { CARRIERS, type CarrierKey } from '@shared/constants'
+import { type CarrierKey, CARRIERS, PACKAGE_NO_RE } from '@shared/constants'
 import type { DetectSource, ResultFileColumn } from '@shared/ipc/invoice'
-import { PACKAGE_NO_RE } from './rules'
+import { normTitle } from '@shared/format'
 
 XLSX.set_cptable(cptable)
 
@@ -158,7 +158,7 @@ export function readResultGrid(filePath: string): Grid {
 
 // ── 감지 ──────────────────────────────────────────────────
 
-const norm = (s: string) => s.normalize('NFC').replace(/[\s_\-()[\].·:]/g, '').toLowerCase()
+const norm = normTitle
 
 const HEADER_WORDS = /운송장|송장|고유번호|주문번호|참조|수하인|수취인|받는|보내는|주소|전화|휴대|우편|품목|물품|상품|수량|박스|운임|메시지|메세지|출력|접수|등록|일자|번호/
 
@@ -206,15 +206,14 @@ export function isTrackingValue(v: string, min = 10, max = 14): boolean {
 
 const PO_LIST_RE = /^\d{10,20}([\s,;/|]+\d{10,20})*$/
 
-function titleMatch(titles: string[], wants: string[], exclude?: RegExp): number | null {
+/** 제목으로 열 찾기 — 정확히 같은 제목 먼저, 없으면 포함하는 제목. skip이 true인 열은 건너뛴다 */
+function titleMatch(titles: string[], wants: string[], skip: (idx: number) => boolean = () => false): number | null {
   const ns = titles.map(norm)
-  for (const w of wants) {
-    const i = ns.findIndex((t, idx) => t === w && !(exclude && exclude.test(titles[idx])))
-    if (i >= 0) return i
-  }
-  for (const w of wants) {
-    const i = ns.findIndex((t, idx) => t.includes(w) && !(exclude && exclude.test(titles[idx])))
-    if (i >= 0) return i
+  for (const exact of [true, false]) {
+    for (const w of wants) {
+      const i = ns.findIndex((t, idx) => (exact ? t === w : t.includes(w)) && !skip(idx))
+      if (i >= 0) return i
+    }
   }
   return null
 }
@@ -237,11 +236,6 @@ export function resolveRuleCol(spec: string | null | undefined, titles: string[]
   if (!want) return null
   const i = titles.map(norm).indexOf(want)
   return i >= 0 ? i : null
-}
-
-/** 열 위치 → 양식 열 지정 (제목이 있으면 제목, 없으면 '#번호') */
-export function colSpec(index: number, headerRow: number, titles: string[]): string {
-  return headerRow >= 0 && titles[index]?.trim() ? titles[index].trim() : `#${index + 1}`
 }
 
 /** 결과 양식의 열 지정 (감지에 쓰는 부분) */
@@ -267,24 +261,26 @@ export interface Detection {
 
 /** 수취인 이름 열 — 열 제목으로만 찾는다 (보내는 사람·주문자 열 제외) */
 export function detectNameCol(titles: string[], exclude: (number | null)[] = []): number | null {
-  const ns = titles.map(norm)
-  const ok = (idx: number) => !exclude.includes(idx) && !NAME_EXCLUDE.test(titles[idx])
-  for (const w of NAME_TITLES) {
-    const i = ns.findIndex((t, idx) => t === w && ok(idx))
-    if (i >= 0) return i
-  }
-  for (const w of NAME_TITLES) {
-    const i = ns.findIndex((t, idx) => t.includes(w) && ok(idx))
-    if (i >= 0) return i
-  }
-  return null
+  return titleMatch(titles, NAME_TITLES, (idx) => exclude.includes(idx) || NAME_EXCLUDE.test(titles[idx]))
+}
+
+export interface HeaderInfo {
+  headerRow: number
+  width: number
+  titles: string[]
+}
+
+/** 제목 행 위치·열 수·열 제목 (제목 행이 없으면 제목은 빈 문자열) */
+export function headerInfo(rows: string[][]): HeaderInfo {
+  const headerRow = detectHeaderRow(rows)
+  const width = Math.max(0, ...rows.slice(0, 200).map((r) => r.length))
+  const titles = Array.from({ length: width }, (_, i) => (headerRow >= 0 ? (rows[headerRow][i] ?? '') : ''))
+  return { headerRow, width, titles }
 }
 
 /** 제목 행·송장번호 열·고유번호 열·출력시각 열·이름 열 감지 (순수 함수). specs가 있으면 그 열을 먼저 쓴다 */
 export function detectColumns(rows: string[][], specs: ColumnSpecs | null, digits: { digitsMin: number; digitsMax: number } | null = null): Detection {
-  const headerRow = detectHeaderRow(rows)
-  const width = Math.max(0, ...rows.slice(0, 200).map((r) => r.length))
-  const titles = Array.from({ length: width }, (_, i) => (headerRow >= 0 ? (rows[headerRow][i] ?? '') : ''))
+  const { headerRow, width, titles } = headerInfo(rows)
   const data = rows.slice(headerRow + 1, headerRow + 1 + 500).filter((r) => r.some((c) => c))
   const min = digits?.digitsMin ?? 10
   const max = digits?.digitsMax ?? 14
@@ -323,7 +319,7 @@ export function detectColumns(rows: string[][], specs: ColumnSpecs | null, digit
 
   if (headerRow >= 0) {
     if (trackingCol === null) {
-      const i = titleMatch(titles, TRACKING_TITLES, /출력|일시|일자|개수|수량|건수/)
+      const i = titleMatch(titles, TRACKING_TITLES, (idx) => /출력|일시|일자|개수|수량|건수/.test(titles[idx]))
       if (i !== null && i !== keyCol) {
         trackingCol = i
         trackingBy = 'title'

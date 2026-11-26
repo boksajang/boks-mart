@@ -38,11 +38,6 @@ export interface ExportTableRequest {
   rows: Record<string, unknown>[]
 }
 
-export interface SaveDialogResult {
-  canceled: boolean
-  filePath?: string
-}
-
 export interface BadgeCounts {
   newOrders: number
   cancelRequests: number
@@ -68,7 +63,6 @@ export interface CoreApi {
   'app:openExternal': (url: string) => void
   'app:showItemInFolder': (relOrAbs: string) => void
   'app:checkUpdate': () => { current: string; latest: string | null; url: string | null; hasUpdate: boolean; notes?: string; pageUrl?: string | null; error?: string }
-  'app:relaunch': () => void
 
   'win:minimize': () => void
   'win:toggleMaximize': () => void

@@ -64,10 +64,3 @@ export function useIpc<C extends IpcChannel>(
 
   return { data, loading, error, reload }
 }
-
-/** 이벤트 구독 훅 */
-export function useEvent<E extends Parameters<typeof onEvent>[0]>(name: E, cb: Parameters<typeof onEvent<E>>[1]): void {
-  const ref = useRef(cb)
-  ref.current = cb
-  useEffect(() => onEvent(name, (p) => ref.current(p)), [name])
-}

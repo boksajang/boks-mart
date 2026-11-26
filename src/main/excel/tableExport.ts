@@ -3,13 +3,15 @@ import ExcelJS from 'exceljs'
 import { dialog, type BrowserWindow } from 'electron'
 import path from 'node:path'
 import type { ExportTableRequest } from '@shared/ipc'
-import { resolveOutputDir, safeFileName } from '../appPaths'
+import { resolveOutputDir } from '../appPaths'
+import { safeFileName } from '@shared/format'
 import { getSettings } from '../services/config'
 import { stampTokens } from '@shared/format'
+import { APP_NAME } from '@shared/constants'
 
 export async function writeTableXlsx(req: ExportTableRequest, filePath: string): Promise<void> {
   const wb = new ExcelJS.Workbook()
-  wb.creator = 'boks-mart'
+  wb.creator = APP_NAME
   const ws = wb.addWorksheet(safeSheetName(req.sheetName || '목록'), { views: [{ state: 'frozen', ySplit: 1 }] })
   ws.columns = req.columns.map((c) => ({
     header: c.title,

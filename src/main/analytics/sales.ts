@@ -6,7 +6,7 @@
 //  - 수수료 = COALESCE(fee_actual, fee_estimated). 추정분이 하나라도 있으면 estimated.
 //  - 배송비는 묶음배송 그룹(naver_package_number, 없으면 주문번호)당 1회만 센다(MAX).
 //  - 매출액 = 결제금액 (+ 배송비, 설정) − 수수료.
-import type { DB } from '../db'
+import { inList, type DB } from '../db'
 import type { SalesBasis } from '@shared/settings'
 import type {
   ChartPoint,
@@ -23,7 +23,7 @@ import type {
   TopProduct
 } from '@shared/ipc/analytics'
 import type { BadgeCounts } from '@shared/ipc'
-import { addDays, addMonths, daysInMonth } from '@shared/format'
+import { addDays, addMonths, daysInMonth, monthEnd, p2, YMD_RE } from '@shared/format'
 
 export interface SalesConfig {
   basis: SalesBasis
@@ -34,14 +34,12 @@ export interface SalesConfig {
 }
 
 /** 매출에서 빼는 상품주문 상태 */
-export const EXCLUDED_STATUSES = ['CANCELED', 'CANCELED_BY_NOPAYMENT', 'RETURNED'] as const
 const EXCLUDED_SQL = `('CANCELED','CANCELED_BY_NOPAYMENT','RETURNED')`
 /** 아직 매출이 아닌 상태 (집계 대상 아님) */
 const NOT_SALE_SQL = `('PAYMENT_WAITING')`
 /** 매출에는 포함하되 '클레임 진행'으로 따로 세는 클레임 상태 */
 const CLAIM_PROGRESS_SQL = `('CANCEL_REQUEST','CANCELING','ADMIN_CANCELING','RETURN_REQUEST','EXCHANGE_REQUEST','COLLECTING','COLLECT_DONE','EXCHANGE_REDELIVERING')`
 
-const YMD_RE = /^\d{4}-\d{2}-\d{2}$/
 
 function basisCol(b: SalesBasis): string {
   return b === 'dispatch' ? 'po.dispatch_ymd' : 'po.pay_ymd'
@@ -66,7 +64,7 @@ function baseCte(scope: Scope, bucket: Bucket): { sql: string; params: unknown[]
   const col = basisCol(scope.basis)
   const bk = bucket === 'day' ? col : bucket === 'month' ? `substr(${col}, 1, 7)` : `'all'`
   const keys = (scope.productKeys ?? []).filter(Boolean)
-  const pf = keys.length ? `AND ('P:' || po.product_id) IN (${keys.map(() => '?').join(',')})` : ''
+  const pf = keys.length ? `AND ('P:' || po.product_id) IN ${inList(keys)}` : ''
   const sql = `WITH base AS (
     SELECT
       po.product_order_id, po.order_id, po.product_id, po.item_key, po.item_level,
@@ -214,18 +212,13 @@ function dayDiff(a: string, b: string): number {
   return Math.round((tb - ta) / 86400000)
 }
 
-function monthLast(ym: string): string {
-  return `${ym}-${String(daysInMonth(ym)).padStart(2, '0')}`
-}
-
 /** 전월 같은 날짜 범위 — [a, b](같은 달)를 전월로 옮긴다. b가 말일이면 전월 말일까지 */
 export function prevMonthSpan(a: string, b: string): [string, string] {
   const ym = a.slice(0, 7)
   const pm = addMonths(ym, -1)
   const pdim = daysInMonth(pm)
   const ad = Math.min(Number(a.slice(8, 10)), pdim)
-  const bd = b === monthLast(ym) ? pdim : Math.min(Number(b.slice(8, 10)), pdim)
-  const p2 = (n: number) => String(n).padStart(2, '0')
+  const bd = b === monthEnd(ym) ? pdim : Math.min(Number(b.slice(8, 10)), pdim)
   return [`${pm}-${p2(ad)}`, `${pm}-${p2(bd)}`]
 }
 
@@ -269,7 +262,7 @@ export function monthlyChart(db: DB, date: string, months: number, cfg: SalesCon
   for (let i = 0; i < months; i++) {
     const k = addMonths(firstYm, i)
     const r = map.get(k) ?? emptyRow(k)
-    out.push(toPoint(r, k === ym && date < monthLast(ym)))
+    out.push(toPoint(r, k === ym && date < monthEnd(ym)))
   }
   return out
 }
@@ -362,7 +355,7 @@ export function statsMonthly(db: DB, scope: Scope, cfg: Pick<SalesConfig, 'inclu
   for (let ym = scope.from.slice(0, 7); ym <= lastYm; ym = addMonths(ym, 1)) {
     const base = map.get(ym) ?? emptyRow(ym)
     const a = scope.from > `${ym}-01` ? scope.from : `${ym}-01`
-    let b = scope.to < monthLast(ym) ? scope.to : monthLast(ym)
+    let b = scope.to < monthEnd(ym) ? scope.to : monthEnd(ym)
     if (cfg.today < b) b = cfg.today
     const elapsed = b >= a ? dayDiff(a, b) + 1 : 0
     let prevRevenue = 0
@@ -377,7 +370,7 @@ export function statsMonthly(db: DB, scope: Scope, cfg: Pick<SalesConfig, 'inclu
       dailyAvgRevenue: elapsed > 0 ? Math.round(base.revenue / elapsed) : 0,
       prevRevenue,
       changePct: elapsed > 0 ? changePct(base.revenue, prevRevenue) : null,
-      partial: elapsed > 0 && b < monthLast(ym)
+      partial: elapsed > 0 && b < monthEnd(ym)
     })
   }
   const total = { ...salesTotals(db, scope, cfg.includeShipping), key: 'total' }

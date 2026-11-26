@@ -6,15 +6,14 @@ import path from 'node:path'
 import { getDb, nowIso, tx } from '../db'
 import { getSettings } from '../services/config'
 import { addJobItems, finishJob, startJob, type JobItemInput } from '../services/jobs'
-import { resolveOutputDir, safeFileName, toAppRelative } from '../appPaths'
+import { resolveOutputDir, toAppRelative } from '../appPaths'
 import { UserError } from '../ipc'
-import { carrierLabel } from '@shared/constants'
-import { stampTokens } from '@shared/format'
+import { APP_NAME } from '@shared/constants'
+import { charLen, cutChars, makeExportFileName } from '@shared/format'
 import type { Settings } from '@shared/settings'
 import type { ExportFileType, ExportResult, ExportTemplate, PackageRow, TemplateField } from '@shared/ipc/invoice'
 import { getPackageRows } from './packages'
 import { getTemplate } from './templates'
-import { cutChars } from './rules'
 
 export type Cell = string | number
 export interface ExportTable {
@@ -129,29 +128,32 @@ function csvEscape(v: Cell): string {
 /** 표 → 파일 내용 */
 export async function writeExportBuffer(table: ExportTable, fileType: ExportFileType): Promise<Buffer> {
   const all: Cell[][] = table.header ? [table.header, ...table.rows] : table.rows
+  const numeric = new Set(table.numericCols)
+  // 숫자 열의 숫자만 숫자로, 나머지는 글자로 (택배사 프로그램이 0으로 시작하는 번호를 잃지 않게)
+  const cellValue = (v: Cell, i: number) => (numeric.has(i) && typeof v === 'number' ? v : String(v ?? ''))
   if (fileType === 'csv') {
     const text = all.map((r) => r.map(csvEscape).join(',')).join('\r\n') + '\r\n'
     return Buffer.from('﻿' + text, 'utf8')
   }
   if (fileType === 'xls') {
-    const ws = XLSX.utils.aoa_to_sheet(all.map((r) => r.map((v, i) => (table.numericCols.includes(i) && typeof v === 'number' ? v : String(v ?? '')))))
+    const ws = XLSX.utils.aoa_to_sheet(all.map((r) => r.map(cellValue)))
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, ws, 'Sheet1')
     return XLSX.write(wb, { bookType: 'biff8', type: 'buffer' }) as Buffer
   }
   const wb = new ExcelJS.Workbook()
-  wb.creator = 'boks-mart'
+  wb.creator = APP_NAME
   const ws = wb.addWorksheet('Sheet1')
   const colCount = Math.max(table.header?.length ?? 0, ...table.rows.map((r) => r.length), 1)
   for (let i = 0; i < colCount; i++) {
     const col = ws.getColumn(i + 1)
-    if (!table.numericCols.includes(i)) col.numFmt = '@'
+    if (!numeric.has(i)) col.numFmt = '@'
     // 여러 줄 셀은 가장 긴 줄 기준
-    const longest = Math.max(4, ...all.flatMap((r) => String(r[i] ?? '').split('\n').map((l) => Array.from(l).length)))
+    const longest = Math.max(4, ...all.flatMap((r) => String(r[i] ?? '').split('\n').map(charLen)))
     col.width = Math.max(8, Math.min(60, Math.round(longest * 1.6) + 2))
   }
   for (const r of all) {
-    const row = ws.addRow(r.map((v, i) => (table.numericCols.includes(i) && typeof v === 'number' ? v : String(v ?? ''))))
+    const row = ws.addRow(r.map(cellValue))
     // 셀 안 줄바꿈(물품명 '줄바꿈' 표시)은 엑셀에서 줄이 보이도록 자동 줄 바꿈을 켠다
     r.forEach((v, i) => {
       if (typeof v === 'string' && v.includes('\n')) row.getCell(i + 1).alignment = { wrapText: true, vertical: 'top' }
@@ -160,16 +162,6 @@ export async function writeExportBuffer(table: ExportTable, fileType: ExportFile
   if (table.header) ws.getRow(1).font = { bold: true }
   const buf = await wb.xlsx.writeBuffer()
   return Buffer.from(buf as ArrayBuffer)
-}
-
-/** 파일명 패턴 → 파일명(확장자 제외). 토큰: {택배사} {양식} {YYMMDD} {HHmm} {YYYY} {MM} {DD} {HH} {mm} {ss} */
-export function makeExportFileName(pattern: string, t: Pick<ExportTemplate, 'carrier' | 'name'>, now: Date = new Date()): string {
-  const tk = stampTokens(now)
-  const label = carrierLabel(t.carrier).replace(/택배$/, '') || t.name
-  const map: Record<string, string> = { 택배사: label, 양식: t.name, ...tk }
-  const p = (pattern || '{택배사}_{YYMMDD}_{HHmm}').trim()
-  const out = p.replace(/\{([^{}]+)\}/g, (m, k: string) => map[k.trim()] ?? m)
-  return safeFileName(out) || `택배접수_${tk.YYMMDD}_${tk.HHmm}`
 }
 
 /** 같은 이름이 있으면 _2, _3 … */
@@ -194,8 +186,10 @@ export function selectExportRows(packageNos: string[]): { all: PackageRow[]; row
 
 /** 설정 기준 기본 저장 경로 (폴더 + 파일명 패턴). 같은 이름이 있으면 _2, _3 … */
 export function defaultExportPath(templateId: number | null | undefined, dirOverride?: string | null): { abs: string; fellBack: boolean; fileType: ExportFileType } {
-  const s = getSettings()
-  const t = getTemplate(templateId)
+  return exportPathFor(getSettings(), getTemplate(templateId), dirOverride)
+}
+
+function exportPathFor(s: Settings, t: ExportTemplate, dirOverride?: string | null): { abs: string; fellBack: boolean; fileType: ExportFileType } {
   const resolved = resolveOutputDir(s.export.outputDir)
   const dir = dirOverride && fs.existsSync(dirOverride) ? dirOverride : resolved.dir
   return { abs: uniquePath(dir, makeExportFileName(s.export.fileNamePattern, t), t.fileType), fellBack: !dirOverride && resolved.fellBack, fileType: t.fileType }
@@ -221,7 +215,7 @@ export async function exportPackages(packageNos: string[], templateId: number | 
     abs = withExportExt(targetPath, t.fileType)
     fs.mkdirSync(path.dirname(abs), { recursive: true })
   } else {
-    const d = defaultExportPath(t.id)
+    const d = exportPathFor(s, t)
     abs = d.abs
     fellBack = d.fellBack
   }

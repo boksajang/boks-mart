@@ -72,11 +72,6 @@ export function monthLabel(ym: string): string {
   return `${ym.slice(0, 4)}년 ${Number(ym.slice(5, 7))}월`
 }
 
-export function wonText(n: number | null | undefined): string {
-  const s = won(n)
-  return s ? `${s}원` : ''
-}
-
 /** 수수료 마우스 오버: 확정분 / 추정분 */
 export function feeTitle(t: { feeConfirmed: number; feeEstimated: number }): string {
   return `확정분 ${won(t.feeConfirmed)}원 / 추정분 ${won(t.feeEstimated)}원`

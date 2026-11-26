@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Ban, Copy, TreePalm, MapPinOff, PhoneOff, RefreshCw, TriangleAlert, Unlink } from 'lucide-react'
 import { copyText } from '@/lib/api'
+import { useCommitInput } from '@/hooks/useCommitInput'
 import { useToast } from '@/components/Toast'
 import { fmtDateTime } from '@shared/format'
 import {
@@ -31,34 +32,15 @@ export function EditableText({
   maxLength?: number
   disabled?: boolean
 }) {
-  const [text, setText] = useState(value)
-  const cancel = useRef(false)
-  useEffect(() => setText(value), [value])
+  const input = useCommitInput(value, onCommit)
   return (
     <input
+      {...input}
       className={`cell-input inv-edit ${overridden ? 'overridden' : ''}`}
-      value={text}
       placeholder={placeholder}
-      title={title ?? text}
+      title={title ?? input.value}
       maxLength={maxLength}
       disabled={disabled}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={() => {
-        if (cancel.current) {
-          cancel.current = false
-          setText(value)
-          return
-        }
-        if (text.trim() !== value.trim()) onCommit(text)
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-        if (e.key === 'Escape') {
-          e.stopPropagation()
-          cancel.current = true
-          ;(e.target as HTMLInputElement).blur()
-        }
-      }}
     />
   )
 }

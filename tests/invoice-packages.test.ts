@@ -7,8 +7,10 @@ import { getSettings, updateSettings } from '../src/main/services/config'
 import { stampTokens } from '../src/shared/format'
 import { bundleAllCandidates, bundlePackages, getPackageRows, listPackages, loadReadyOrders, nextPackageNo, unbundlePackages, updatePackages } from '../src/main/invoice/packages'
 import { contentsSummary, packageLabelName, remoteArea, type LineSource } from '../src/main/invoice/rules'
+import type { LabelMulti, LabelQty, LabelRule } from '../src/shared/settings'
 import { getTemplate, listTemplates, saveTemplate, deleteTemplate, duplicateTemplate } from '../src/main/invoice/templates'
-import { buildExportTable, makeExportFileName, writeExportBuffer } from '../src/main/invoice/exportExcel'
+import { buildExportTable, writeExportBuffer } from '../src/main/invoice/exportExcel'
+import { makeExportFileName } from '../src/shared/format'
 import { buildPackingHtml } from '../src/main/invoice/packing'
 import { parseResultBuffer } from '../src/main/invoice/resultFile'
 
@@ -114,45 +116,54 @@ describe('invoice packages', () => {
   })
 
   it('label name rule: item label → product label → settings rule, 외 n건, length cut', () => {
+    const L = (ls: LineSource[], labelRule: LabelRule, labelFixedText: string, labelMaxLength: number, labelMulti: LabelMulti = 'suffix', labelQty: LabelQty = 'none', labelSeparator = ' / ') =>
+      packageLabelName(ls, { labelRule, labelFixedText, labelMaxLength, labelMulti, labelQty, labelSeparator })
     const base: LineSource = { productOrderId: '1', orderId: 'o', level: 'option', productName: '네이버 상품명', display: '수건', option: '블루', quantity: 1, itemLabel: null }
-    expect(packageLabelName([base], 'displayName', '생활용품', 30)).toBe('수건')
-    expect(packageLabelName([base], 'productName', '생활용품', 30)).toBe('네이버 상품명')
-    expect(packageLabelName([base], 'displayNameOption', '생활용품', 30)).toBe('수건 블루')
-    expect(packageLabelName([base], 'fixed', '생활용품', 30)).toBe('생활용품')
-    expect(packageLabelName([{ ...base, itemLabel: '타월' }], 'fixed', '생활용품', 30)).toBe('타월')
+    expect(L([base], 'displayName', '생활용품', 30)).toBe('수건')
+    expect(L([base], 'productName', '생활용품', 30)).toBe('네이버 상품명')
+    expect(L([base], 'displayNameOption', '생활용품', 30)).toBe('수건 블루')
+    expect(L([base], 'fixed', '생활용품', 30)).toBe('생활용품')
+    expect(L([{ ...base, itemLabel: '타월' }], 'fixed', '생활용품', 30)).toBe('타월')
     const two = [base, { ...base, productOrderId: '2', display: '머그컵', option: null }]
-    expect(packageLabelName(two, 'displayName', '', 30)).toBe('수건 외 1건')
-    expect(packageLabelName(two, 'displayName', '', 6)).toBe('수 외 1건'.slice(0, 6))
-    expect(Array.from(packageLabelName([{ ...base, display: '아주아주아주긴상품이름입니다' }], 'displayName', '', 8)).length).toBe(8)
+    expect(L(two, 'displayName', '', 30)).toBe('수건 외 1건')
+    expect(L(two, 'displayName', '', 6)).toBe('수 외 1건'.slice(0, 6))
+    expect(Array.from(L([{ ...base, display: '아주아주아주긴상품이름입니다' }], 'displayName', '', 8)).length).toBe(8)
     // 여러 품목 방식
     const three = [...two, { ...base, productOrderId: '3', display: '칫솔 세트상품', option: null }]
-    expect(packageLabelName(three, 'displayName', '', 30, 'suffix')).toBe('수건 외 2건')
-    expect(packageLabelName(three, 'displayName', '', 30, 'slash')).toBe('수건 / 머그컵 / 칫솔 세트상품')
-    expect(packageLabelName(three, 'displayName', '', 13, 'slash')).toBe('수건 / 머그컵 외 1건')
-    expect(packageLabelName(three, 'displayName', '', 12, 'slash')).toBe('수건 외 2건')
-    expect(packageLabelName(three, 'displayName', '', 30, 'newline')).toBe('수건\n머그컵\n칫솔 세트상품')
-    expect(packageLabelName(three, 'displayName', '', 2, 'newline')).toBe('수건\n머그\n칫솔')
+    expect(L(three, 'displayName', '', 30, 'suffix')).toBe('수건 외 2건')
+    expect(L(three, 'displayName', '', 30, 'join')).toBe('수건 / 머그컵 / 칫솔 세트상품')
+    expect(L(three, 'displayName', '', 13, 'join')).toBe('수건 / 머그컵 외 1건')
+    expect(L(three, 'displayName', '', 12, 'join')).toBe('수건 외 2건')
+    expect(L(three, 'displayName', '', 30, 'newline')).toBe('수건\n머그컵\n칫솔 세트상품')
+    expect(L(three, 'displayName', '', 2, 'newline')).toBe('수건\n머그\n칫솔')
     // 한 품목·고정 문구는 방식과 상관없이 그대로
-    expect(packageLabelName([base], 'displayName', '', 30, 'newline')).toBe('수건')
-    expect(packageLabelName(three, 'fixed', '생활용품', 30, 'slash')).toBe('생활용품')
+    expect(L([base], 'displayName', '', 30, 'newline')).toBe('수건')
+    expect(L(three, 'fixed', '생활용품', 30, 'join')).toBe('생활용품')
     // 품명에 수량 표기 — 이름이 같은 품목은 수량 합산
     const opts = [
       { ...base, quantity: 2 },
       { ...base, productOrderId: '2', option: '레드', quantity: 1 },
       { ...base, productOrderId: '3', display: '텀블러', option: null, quantity: 3 }
     ]
-    expect(packageLabelName(opts, 'displayNameOption', '', 40, 'slash', 'bracket')).toBe('수건 블루 [2] / 수건 레드 [1] / 텀블러 [3]')
-    expect(packageLabelName(opts, 'displayNameOption', '', 30, 'slash', 'bracket')).toBe('수건 블루 [2] / 수건 레드 [1] 외 1건')
-    expect(packageLabelName(opts, 'displayName', '', 30, 'slash', 'times')).toBe('수건 x 3 / 텀블러 x 3')
-    expect(packageLabelName(opts, 'displayNameOption', '', 30, 'newline', 'dash')).toBe('수건 블루 - 2\n수건 레드 - 1\n텀블러 - 3')
-    expect(packageLabelName(opts, 'displayNameOption', '', 30, 'suffix', 'bracket')).toBe('수건 블루 [2] 외 2건')
-    expect(packageLabelName(opts, 'displayNameOption', '', 30, 'suffix', 'none')).toBe('수건 블루 외 2건')
-    expect(packageLabelName([{ ...base, quantity: 4 }], 'displayName', '', 30, 'suffix', 'times')).toBe('수건 x 4')
+    expect(L(opts, 'displayNameOption', '', 40, 'join', 'bracket')).toBe('수건 블루 [2] / 수건 레드 [1] / 텀블러 [3]')
+    expect(L(opts, 'displayNameOption', '', 30, 'join', 'bracket')).toBe('수건 블루 [2] / 수건 레드 [1] 외 1건')
+    expect(L(opts, 'displayName', '', 30, 'join', 'times')).toBe('수건 x 3 / 텀블러 x 3')
+    expect(L(opts, 'displayNameOption', '', 30, 'newline', 'dash')).toBe('수건 블루 - 2\n수건 레드 - 1\n텀블러 - 3')
+    expect(L(opts, 'displayNameOption', '', 30, 'suffix', 'bracket')).toBe('수건 블루 [2] 외 2건')
+    expect(L(opts, 'displayNameOption', '', 30, 'suffix', 'none')).toBe('수건 블루 외 2건')
+    expect(L([{ ...base, quantity: 4 }], 'displayName', '', 30, 'suffix', 'times')).toBe('수건 x 4')
     // 글자수가 모자라면 품명을 줄이고 수량 표기는 남김
-    expect(packageLabelName([{ ...base, display: '아주아주긴상품이름', quantity: 12 }], 'displayName', '', 8, 'suffix', 'bracket')).toBe('아주아 [12]')
-    expect(packageLabelName(opts, 'displayNameOption', '', 6, 'newline', 'times')).toBe('수건 x 2\n수건 x 1\n텀블 x 3')
+    expect(L([{ ...base, display: '아주아주긴상품이름', quantity: 12 }], 'displayName', '', 8, 'suffix', 'bracket')).toBe('아주아 [12]')
+    expect(L(opts, 'displayNameOption', '', 6, 'newline', 'times')).toBe('수건 x 2\n수건 x 1\n텀블 x 3')
+    // 사용자 구분자 — 앞뒤 공백 그대로, 비우면 ' / ', 줄바꿈 문자는 공백으로
+    expect(L(opts, 'displayNameOption', '', 40, 'join', 'none', ' | ')).toBe('수건 블루 | 수건 레드 | 텀블러')
+    expect(L(opts, 'displayNameOption', '', 40, 'join', 'times', ' ')).toBe('수건 블루 x 2 수건 레드 x 1 텀블러 x 3')
+    expect(L(opts, 'displayNameOption', '', 40, 'join', 'none', ',')).toBe('수건 블루,수건 레드,텀블러')
+    expect(L(opts, 'displayNameOption', '', 40, 'join', 'none', '')).toBe('수건 블루 / 수건 레드 / 텀블러')
+    expect(L(opts, 'displayNameOption', '', 40, 'join', 'none', '\n')).toBe('수건 블루 수건 레드 텀블러')
+    expect(L(opts, 'displayNameOption', '', 18, 'join', 'none', ' | ')).toBe('수건 블루 | 수건 레드 외 1건')
     // 고정 문구에는 수량 표기 없음
-    expect(packageLabelName(opts, 'fixed', '생활용품', 30, 'slash', 'bracket')).toBe('생활용품')
+    expect(L(opts, 'fixed', '생활용품', 30, 'join', 'bracket')).toBe('생활용품')
     expect(contentsSummary(['a', 'b', 'c', 'd', 'e'])).toBe('a\nb\n외 3건')
     expect(remoteArea('63100')).toBe('제주')
     expect(remoteArea('40240')).toBe('경북 울릉군')

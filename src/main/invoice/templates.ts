@@ -5,7 +5,8 @@ import { notifyChanged, UserError } from '../ipc'
 import { CARRIER_KEYS, type CarrierKey } from '@shared/constants'
 import type { FareType } from '@shared/settings'
 import { TEMPLATE_FIELDS, type ExportFileType, type ExportTemplate, type ExportTemplateColumn, type ExportTemplateInput, type KeyMode, type TemplateField, type TemplateImportSkip } from '@shared/ipc/invoice'
-import { str, uniqueImportName } from './templateFile'
+import { copyName, str, uniqueImportName } from './templateFile'
+import { charLen } from '@shared/format'
 
 const IDENTITY_FARE_MAP: Record<FareType, string> = { 신용: '신용', 선불: '선불', 착불: '착불' }
 
@@ -242,7 +243,7 @@ export function getTemplate(id: number | null | undefined): ExportTemplate {
 
 function validate(t: ExportTemplateInput): void {
   if (!t.name?.trim()) throw new UserError('양식 이름을 입력하세요.')
-  if (Array.from(t.name.trim()).length > 40) throw new UserError('양식 이름은 40자까지 입력할 수 있습니다.')
+  if (charLen(t.name.trim()) > 40) throw new UserError('양식 이름은 40자까지 입력할 수 있습니다.')
   if (!(CARRIER_KEYS as string[]).includes(t.carrier)) throw new UserError('택배사를 선택하세요.')
   if (!['xlsx', 'xls', 'csv'].includes(t.fileType)) throw new UserError('파일 형식은 xlsx·xls·csv 중 하나입니다.')
   if (!t.columns?.length) throw new UserError('열을 하나 이상 추가하세요.')
@@ -283,9 +284,8 @@ export function duplicateTemplate(id: number): ExportTemplate {
   const src = getTemplate(id)
   if (src.id !== id) throw new UserError('양식을 찾을 수 없습니다.')
   const names = new Set(listTemplates().map((t) => t.name))
-  let name = `${src.name} 복사본`
-  for (let i = 2; names.has(name); i++) name = `${src.name} 복사본 ${i}`
-  return saveTemplate({ name, carrier: src.carrier, fileType: src.fileType, headerRow: src.headerRow, keyMode: src.keyMode, keySeparator: src.keySeparator, columns: src.columns, fareTypeMap: src.fareTypeMap })
+  return saveTemplate({
+    name: copyName(src.name, names), carrier: src.carrier, fileType: src.fileType, headerRow: src.headerRow, keyMode: src.keyMode, keySeparator: src.keySeparator, columns: src.columns, fareTypeMap: src.fareTypeMap })
 }
 
 export function deleteTemplate(id: number): void {
@@ -329,7 +329,7 @@ export function cleanImportedTemplate(raw: unknown): ExportTemplateInput {
   const o = raw as Record<string, unknown>
   const name = str(o.name).normalize('NFC').trim()
   if (!name) throw new UserError('양식 이름이 없습니다.')
-  if (Array.from(name).length > 40) throw new UserError('양식 이름은 40자까지 쓸 수 있습니다.')
+  if (charLen(name) > 40) throw new UserError('양식 이름은 40자까지 쓸 수 있습니다.')
   const carrier = str(o.carrier)
   if (!(CARRIER_KEYS as string[]).includes(carrier)) throw new UserError(`택배사(${carrier || '빈 값'})가 올바르지 않습니다.`)
   const fileType = str(o.fileType) || 'xlsx'
