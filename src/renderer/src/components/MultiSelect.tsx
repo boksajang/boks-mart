@@ -1,11 +1,13 @@
-// 도구 줄용 다중 선택 (작업 종류·상품 필터)
+// 도구 줄용 다중 선택 (작업 종류·상품·주문 상태 필터)
 import { useMemo, useRef, useState } from 'react'
 import { ChevronDown, Search } from 'lucide-react'
-import { Popover } from '@/components/ContextMenu'
+import { Popover } from './ContextMenu'
+import './multiselect.css'
 
 export interface MultiSelectProps<T extends string> {
   label: string
-  options: { value: T; label: string }[]
+  /** count가 있으면 목록 오른쪽에 건수 표시 */
+  options: { value: T; label: string; count?: number }[]
   value: T[]
   onChange: (v: T[]) => void
   /** 아무것도 고르지 않았을 때 표시 (= 전체) */
@@ -34,29 +36,30 @@ export function MultiSelect<T extends string>({ label, options, value, onChange,
   }
   return (
     <>
-      <button ref={btn} className={`select an-ms ${value.length ? 'on' : ''}`} style={{ width }} onClick={() => setOpen((o) => !o)} title={`${label}: ${summary}`}>
-        <span className="an-ms-label">{label}</span>
-        <span className="an-ms-value">{summary}</span>
-        <ChevronDown size={13} className="an-ms-caret" />
+      <button ref={btn} className={`select ms ${value.length ? 'on' : ''}`} style={{ width }} onClick={() => setOpen((o) => !o)} title={`${label}: ${summary}`}>
+        <span className="ms-label">{label}</span>
+        <span className="ms-value">{summary}</span>
+        <ChevronDown size={13} className="ms-caret" />
       </button>
       <Popover anchor={btn.current} open={open} onClose={() => setOpen(false)} width={popoverWidth}>
-        <div className="an-ms-pop">
+        <div className="ms-pop">
           {searchable && (
-            <div className="search an-ms-search">
+            <div className="search ms-search">
               <Search size={14} />
               <input className="input sm" style={{ width: '100%' }} value={q} placeholder="찾기" onChange={(e) => setQ(e.target.value)} autoFocus />
             </div>
           )}
-          <div className="an-ms-list">
+          <div className="ms-list">
             {shown.map((o) => (
-              <label key={o.value} className="checkbox an-ms-item">
+              <label key={o.value} className="checkbox ms-item">
                 <input type="checkbox" checked={sel.has(o.value)} onChange={() => toggle(o.value)} />
                 <span className="ellipsis">{o.label}</span>
+                {o.count !== undefined && <span className="faint num ms-count">{o.count.toLocaleString('ko-KR')}</span>}
               </label>
             ))}
-            {!shown.length && <div className="faint an-ms-empty">항목이 없습니다.</div>}
+            {!shown.length && <div className="faint ms-empty">항목이 없습니다.</div>}
           </div>
-          <div className="an-ms-foot">
+          <div className="ms-foot">
             <button className="btn sm ghost" onClick={() => onChange([])} disabled={!value.length}>
               선택 해제 ({allLabel})
             </button>

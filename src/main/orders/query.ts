@@ -16,6 +16,7 @@ import type {
   PrepareActionRes,
   ProductFilterOption
 } from '@shared/ipc/orders'
+import { TAB_STATUSES } from '@shared/ipc/orders'
 import { bundleKeyOf, getAddressState } from './address'
 
 /** v_orders + 포장 정보에서 읽는 열 (raw_json 제외) */
@@ -339,6 +340,19 @@ export function listOrders(req: OrdersListReq): OrdersListRes {
   // 발송완료 탭은 기간을 따로 주지 않으면 최근 30일 (null은 '전체 기간'으로 명시한 것)
   const shippedDefault = tab === 'shipped' && req.from === undefined && req.to === undefined
   const w = buildWhere({ ...req, tab, ...(shippedDefault ? { from: addDays(todayKst(), -29), to: null } : {}) })
+  const allowed = TAB_STATUSES[tab]
+  const statusCounts: OrdersListRes['statusCounts'] = {}
+  if (allowed) {
+    const groups = getDb()
+      .prepare(`SELECT v.ui_status s, COUNT(*) n FROM v_orders v WHERE ${w.sql.join(' AND ')} GROUP BY v.ui_status`)
+      .all(...w.params) as { s: OrderUiStatus; n: number }[]
+    for (const g of groups) if (allowed.includes(g.s)) statusCounts[g.s] = g.n
+    const pick = (req.statuses ?? []).filter((s) => allowed.includes(s))
+    if (pick.length) {
+      w.sql.push(`v.ui_status IN ${inList(pick)}`)
+      w.params.push(...pick)
+    }
+  }
   const raw = getDb()
     .prepare(`SELECT ${SELECT_COLS} ${FROM_JOIN} WHERE ${w.sql.join(' AND ')} ORDER BY ${TAB_ORDER[tab]}, v.order_id, v.product_order_id`)
     .all(...w.params) as RawRow[]
@@ -350,7 +364,7 @@ export function listOrders(req: OrdersListReq): OrdersListRes {
     shipped: tab === 'shipped' ? rows.length : 0,
     all: tab === 'all' ? rows.length : 0
   }
-  return { tab, rows, counts }
+  return { tab, rows, counts, statusCounts }
 }
 
 export function getRowsByIds(ids: string[]): OrderRow[] {

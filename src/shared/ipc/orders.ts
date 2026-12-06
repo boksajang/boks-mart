@@ -6,6 +6,12 @@ export type OrdersTab = 'new' | 'ready' | 'cancel' | 'shipped' | 'all'
 
 export const ORDERS_TABS: OrdersTab[] = ['new', 'ready', 'cancel', 'shipped', 'all']
 
+/** 상태로 골라 볼 수 있는 탭과 그 탭의 상태 (표시 순서) */
+export const TAB_STATUSES: Partial<Record<OrdersTab, OrderUiStatus[]>> = {
+  shipped: ['DELIVERING', 'DELIVERED', 'DECIDED', 'CLAIM'],
+  all: ['NEW', 'READY', 'CANCEL_REQ', 'DELIVERING', 'DELIVERED', 'DECIDED', 'CLAIM', 'CANCELED', 'RETURNED', 'EXCHANGED', 'WAITING']
+}
+
 export interface OrdersListReq {
   tab: OrdersTab
   /** 기간 시작·끝 (YYYY-MM-DD, KST). 발송완료 탭은 발송일 기준, 나머지는 결제일 기준.
@@ -16,6 +22,8 @@ export interface OrdersListReq {
   search?: string
   /** 상품 필터 — 품목 키('P:상품번호' = 그 상품 전체, 'O:…'·'A:…' = 해당 옵션·추가상품) */
   products?: string[]
+  /** 상태 필터 (발송완료·전체 탭만, TAB_STATUSES 안의 값). 비우면 탭 전체 */
+  statuses?: OrderUiStatus[]
 }
 
 /** 배송지 배지: 앱에서 변경 / 변경 후 네이버에도 반영 / 네이버와 충돌(주소 확인 필요) */
@@ -98,6 +106,8 @@ export interface OrdersListRes {
   rows: OrderRow[]
   /** 탭별 건수 — 신규·배송준비·취소요청은 필터와 관계없는 전체, 발송완료·전체는 그 탭을 조회했을 때의 결과 건수(아니면 0) */
   counts: Record<OrdersTab, number>
+  /** 상태별 건수 — 기간·검색·상품 조건은 반영, 상태 필터는 반영하지 않음 (발송완료·전체 탭만) */
+  statusCounts: Partial<Record<OrderUiStatus, number>>
 }
 
 export interface ProductFilterOption {

@@ -1,0 +1,15 @@
+/* 도구 줄용 다중 선택 */
+.ms { display: inline-flex; align-items: center; gap: 6px; text-align: left; padding-right: 8px; background-image: none; }
+.ms.on { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.ms-label { color: var(--text-3); flex: none; font-size: 0.9rem; }
+.ms-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-caret { flex: none; color: var(--text-3); }
+.ms-pop { display: flex; flex-direction: column; gap: 6px; }
+.ms-search .input { padding-left: 28px; }
+.ms-list { max-height: 300px; overflow: auto; display: flex; flex-direction: column; }
+.ms-item { display: flex; padding: 5px 6px; border-radius: 4px; min-width: 0; }
+.ms-item:hover { background: var(--surface-2); }
+.ms-item .ellipsis { min-width: 0; }
+.ms-count { margin-left: auto; padding-left: 8px; flex: none; }
+.ms-empty { padding: 10px 6px; }
+.ms-foot { display: flex; justify-content: space-between; gap: 6px; border-top: 1px solid var(--border-subtle); padding-top: 6px; }

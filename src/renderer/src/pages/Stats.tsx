@@ -14,7 +14,7 @@ import type { SalesBasis } from '@shared/settings'
 import type { ItemStatsRow, MonthlyRow, PrintTableRequest, SalesRow } from '@shared/ipc/analytics'
 import type { DataScope } from '@shared/ipc'
 import { ComboChart, ComboLegend, type ComboPoint } from './analytics/ComboChart'
-import { MultiSelect } from './analytics/MultiSelect'
+import { MultiSelect } from '@/components/MultiSelect'
 import { dayWithDow, feeTitle, monthLabel, shortDay, weekendClass } from './analytics/common'
 import './analytics/analytics.css'
 

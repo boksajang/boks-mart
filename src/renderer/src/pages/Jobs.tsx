@@ -10,7 +10,7 @@ import { useIpc } from '@/hooks/useIpc'
 import { JOB_TYPES, type JobType } from '@shared/constants'
 import { fmtDateTimeSec } from '@shared/format'
 import type { JobRow } from '@shared/ipc/analytics'
-import { MultiSelect } from './analytics/MultiSelect'
+import { MultiSelect } from '@/components/MultiSelect'
 import { JobDetailDialog } from './analytics/JobDetailDialog'
 import './analytics/analytics.css'
 

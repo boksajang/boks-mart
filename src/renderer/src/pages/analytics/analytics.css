@@ -154,21 +154,6 @@
 .an-level { font-size: 0.86rem; color: var(--text-2); white-space: nowrap; }
 .an-level.addon { color: var(--info-fg); }
 
-/* ── 다중 선택 ── */
-.an-ms { display: inline-flex; align-items: center; gap: 6px; text-align: left; padding-right: 8px; background-image: none; }
-.an-ms.on { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
-.an-ms-label { color: var(--text-3); flex: none; font-size: 0.9rem; }
-.an-ms-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.an-ms-caret { flex: none; color: var(--text-3); }
-.an-ms-pop { display: flex; flex-direction: column; gap: 6px; }
-.an-ms-search .input { padding-left: 28px; }
-.an-ms-list { max-height: 300px; overflow: auto; display: flex; flex-direction: column; }
-.an-ms-item { display: flex; padding: 5px 6px; border-radius: 4px; min-width: 0; }
-.an-ms-item:hover { background: var(--surface-2); }
-.an-ms-item .ellipsis { min-width: 0; }
-.an-ms-empty { padding: 10px 6px; }
-.an-ms-foot { display: flex; justify-content: space-between; gap: 6px; border-top: 1px solid var(--border-subtle); padding-top: 6px; }
-
 /* ── 상품 ── */
 .an-hist { display: inline-flex; color: var(--text-3); flex: none; cursor: help; }
 .an-hist:hover { color: var(--info-fg); }

@@ -35,6 +35,32 @@ describe('orders:list', () => {
     expect(listOrders({ tab: 'all' }).rows).toHaveLength(6)
   })
 
+  it('filters shipped/all tabs by status and returns per-status counts before the status filter', () => {
+    const d = { place: 'OK', dispatchedAt: '2026-11-22T03:00:00.000Z' }
+    insertPo({ id: 'S1', order: 'O1', status: 'DELIVERING', ...d })
+    insertPo({ id: 'S2', order: 'O2', status: 'DELIVERED', ...d })
+    insertPo({ id: 'S3', order: 'O3', status: 'PURCHASE_DECIDED', ...d })
+    insertPo({ id: 'S4', order: 'O4', status: 'DELIVERED', ...d })
+    insertPo({ id: 'N1', order: 'O5' })
+    insertPo({ id: 'X1', order: 'O6', status: 'CANCELED' })
+    const range = { from: '2026-11-01', to: '2026-11-30' }
+
+    const delivered = listOrders({ tab: 'shipped', ...range, statuses: ['DELIVERED'] })
+    expect(delivered.rows.map((r) => r.productOrderId).sort()).toEqual(['S2', 'S4'])
+    expect(delivered.counts.shipped).toBe(2)
+    expect(delivered.statusCounts).toEqual({ DELIVERING: 1, DELIVERED: 2, DECIDED: 1 })
+    expect(listOrders({ tab: 'shipped', ...range, statuses: ['DELIVERING', 'DECIDED'] }).rows.map((r) => r.productOrderId).sort()).toEqual(['S1', 'S3'])
+    // 탭에 없는 상태는 무시 (발송완료 탭에서 '신규' → 필터 없음)
+    expect(listOrders({ tab: 'shipped', ...range, statuses: ['NEW'] }).rows).toHaveLength(4)
+
+    const all = listOrders({ tab: 'all', statuses: ['CANCELED', 'NEW'] })
+    expect(all.rows.map((r) => r.productOrderId).sort()).toEqual(['N1', 'X1'])
+    expect(all.statusCounts).toMatchObject({ NEW: 1, CANCELED: 1, DELIVERED: 2 })
+    // 상태 필터가 없는 탭은 상태별 건수도 없음
+    expect(listOrders({ tab: 'new', statuses: ['CANCELED'] }).statusCounts).toEqual({})
+    expect(listOrders({ tab: 'new', statuses: ['CANCELED'] }).rows.map((r) => r.productOrderId)).toEqual(['N1'])
+  })
+
   it('filters by payment date range, search terms and product keys', () => {
     insertPo({ id: 'A1', order: 'O1', payAt: '2026-11-10T01:00:00.000Z', orderer: '김민수', tel: '010-2222-3333', name: '머그컵' })
     insertPo({ id: 'B1', order: 'O2', payAt: '2026-11-20T01:00:00.000Z', orderer: '이영희', tel: '010-4444-9876', productId: '200', name: '텀블러' })

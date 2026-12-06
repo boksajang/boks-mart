@@ -10,10 +10,11 @@ import { useToast } from '@/components/Toast'
 import { useIpc } from '@/hooks/useIpc'
 import { api, copyText } from '@/lib/api'
 import { useApp } from '@/lib/app-context'
-import { SELLER_CENTER_URLS } from '@shared/constants'
+import { ORDER_UI_STATUS_LABEL, SELLER_CENTER_URLS, type OrderUiStatus } from '@shared/constants'
 import { won } from '@shared/format'
 import type { ActionOutcomeDto } from '@shared/ipc/naver'
-import { ORDERS_TABS, type OrderRow, type OrdersTab, type PrepareActionRes } from '@shared/ipc/orders'
+import { ORDERS_TABS, TAB_STATUSES, type OrderRow, type OrdersTab, type PrepareActionRes } from '@shared/ipc/orders'
+import { MultiSelect } from '@/components/MultiSelect'
 import TrackingChangeDialog from '@/pages/invoice/TrackingChangeDialog'
 import AddressChangeDialog from './orders/AddressChangeDialog'
 import OrderDetailDialog from './orders/OrderDetailDialog'
@@ -45,6 +46,8 @@ export default function OrdersPage() {
   const [periods, setPeriods] = useState<Record<OrdersTab, PeriodValue>>(DEFAULT_PERIODS)
   const [search, setSearch] = useState('')
   const [products, setProducts] = useState<string[]>([])
+  /** 상태 필터 — 발송완료·전체 탭마다 따로 */
+  const [statuses, setStatuses] = useState<Partial<Record<OrdersTab, OrderUiStatus[]>>>({})
   const [grouped, setGrouped] = useState(false)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -73,7 +76,9 @@ export default function OrdersPage() {
   }, [nav])
 
   const range = periodRange(periods[tab])
-  const q = useIpc('orders:list', { tab, from: range.from, to: range.to, search: search.trim(), products }, { scopes: ['orders', 'packages'] })
+  const tabStatuses = TAB_STATUSES[tab]
+  const pickedStatuses = tabStatuses ? (statuses[tab] ?? []) : []
+  const q = useIpc('orders:list', { tab, from: range.from, to: range.to, search: search.trim(), products, statuses: pickedStatuses }, { scopes: ['orders', 'packages'] })
   const data = q.data && q.data.tab === tab ? q.data : undefined
   const rows = useMemo(() => (data?.rows ?? []).filter((r) => !conflictOnly || r.addressBadge === 'conflict'), [data, conflictOnly])
   const rowById = useMemo(() => new Map(rows.map((r) => [r.productOrderId, r])), [rows])
@@ -420,6 +425,16 @@ export default function OrdersPage() {
         <PeriodFilter label={dateLabel} value={periods[tab]} onChange={(v) => setPeriods((p) => ({ ...p, [tab]: v }))} />
         <SearchInput value={search} onChange={setSearch} placeholder="주문자·수취인·연락처 끝 4자리·상품·주문번호" width={250} />
         <ProductFilter value={products} onChange={setProducts} />
+        {tabStatuses && (
+          <MultiSelect<OrderUiStatus>
+            label="상태"
+            options={tabStatuses.map((s) => ({ value: s, label: ORDER_UI_STATUS_LABEL[s], count: data?.statusCounts[s] ?? 0 }))}
+            value={pickedStatuses}
+            onChange={(v) => setStatuses((p) => ({ ...p, [tab]: v }))}
+            width={150}
+            popoverWidth={200}
+          />
+        )}
         <span className="sep" />
         <button className="btn" onClick={() => void doSync()} disabled={syncing}>
           <RefreshCw size={14} className={syncing ? 'ord-spin' : ''} /> 주문 가져오기
@@ -487,7 +502,7 @@ export default function OrdersPage() {
           onRowDoubleClick={(r) => setDetailId(representative(r).productOrderId)}
           onRowContextMenu={(r, e) => openRowMenu(r, e)}
           loading={q.loading}
-          emptyText={emptyText(tab, !!(search.trim() || products.length || periods[tab].preset !== DEFAULT_PERIODS[tab].preset))}
+          emptyText={emptyText(tab, !!(search.trim() || products.length || pickedStatuses.length || periods[tab].preset !== DEFAULT_PERIODS[tab].preset))}
         />
       </div>
 
@@ -532,7 +547,7 @@ export default function OrdersPage() {
 }
 
 function emptyText(tab: OrdersTab, filtered: boolean): string {
-  if (filtered) return '조건에 맞는 주문이 없습니다. 기간·검색어·상품 선택을 바꿔 보세요.'
+  if (filtered) return '조건에 맞는 주문이 없습니다. 기간·검색어·상품·상태 선택을 바꿔 보세요.'
   switch (tab) {
     case 'new':
       return '새로 들어온 주문이 없습니다. ‘주문 가져오기’로 최신 주문을 확인할 수 있습니다.'
