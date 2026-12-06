@@ -14,7 +14,7 @@ import { won } from '@shared/format'
 import type { OrderRow } from '@shared/ipc/orders'
 import OrderDetailDialog from '@/pages/orders/OrderDetailDialog'
 import { makePeriod, PeriodFilter, periodRange, ProductFilter, type PeriodValue } from '@/pages/orders/Filters'
-import { buildColumns, buildTree, type TRow } from '@/pages/orders/columns'
+import { buildColumns, buildTree, representative, type TRow } from '@/pages/orders/columns'
 import { errorMessage, isPending } from '@/pages/orders/common'
 import '@/pages/orders/orders.css'
 
@@ -203,8 +203,4 @@ export default function OrderStatusView({ initialStatus }: { initialStatus?: Sta
       <OrderDetailDialog open={!!detailId} productOrderId={detailId} onClose={() => setDetailId(null)} />
     </>
   )
-}
-
-function representative(r: TRow): OrderRow {
-  return r.group ? r.group.children[0] : r
 }

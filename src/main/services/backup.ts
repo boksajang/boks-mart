@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { strFromU8, strToU8, zipSync, type Zippable } from 'fflate'
 import pkg from '../../../package.json'
-import { getPaths, type AppPaths } from '../appPaths'
+import { ensureDir, getPaths, toAppRelative, type AppPaths } from '../appPaths'
 import { getDb, nowIso } from '../db'
 import { SCHEMA_VERSION } from '../db/schema'
 import { getSettings, updateSettings } from './config'
@@ -38,17 +38,6 @@ export function setBackupEnvForTest(env: BackupEnv | null): void {
 
 export function backupEnv(): BackupEnv {
   return envOverride ?? getPaths()
-}
-
-/** 앱폴더 안이면 상대경로('/' 구분), 밖이면 절대경로 */
-export function relToApp(abs: string, env = backupEnv()): string {
-  const rel = path.relative(env.appDir, abs)
-  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return abs
-  return rel.split(path.sep).join('/')
-}
-
-export function absFromApp(rel: string, env = backupEnv()): string {
-  return path.isAbsolute(rel) ? rel : path.join(env.appDir, ...rel.split(/[\\/]/))
 }
 
 export const APP_VERSION: string = (pkg as { version: string }).version
@@ -210,7 +199,8 @@ function cleanStaleTemp(env: BackupEnv): void {
   }
 }
 
-function rmDbFiles(file: string): void {
+/** DB 파일과 곁 파일(-journal·-wal·-shm) 지우기 (실패는 무시) */
+export function rmDbFiles(file: string): void {
   for (const f of [file, `${file}-journal`, `${file}-wal`, `${file}-shm`]) {
     try {
       fs.rmSync(f, { force: true })
@@ -226,7 +216,7 @@ function rmDbFiles(file: string): void {
  */
 async function archiveFromConnection(src: Database.Database, tag: string, reason: string, destDir: string, env = backupEnv()): Promise<{ file: string; info: BackupInfoFile }> {
   fs.mkdirSync(env.tempDir, { recursive: true })
-  fs.mkdirSync(destDir, { recursive: true })
+  ensureDir(destDir) // 사용자가 고른 드라이브 맨 위(E:\)·공유 폴더 맨 위는 mkdir이 EPERM이므로 없을 때만 만든다
   cleanStaleTemp(env)
   const tmp = path.join(env.tempDir, `backup-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.db`)
   try {
@@ -282,14 +272,20 @@ export const PREOP_KEEP = 10
 
 function pruneKinds(kinds: BackupKindId[], keep: number, env = backupEnv()): number {
   const list = scanBackupFiles(env).filter((f) => kinds.includes(f.kind))
+  return removeBackupFiles(list.slice(keep), '오래된 백업', env)
+}
+
+/** 앱 안 백업 파일 지우기 (정보 캐시도). 반환: 지운 개수 */
+function removeBackupFiles(list: ParsedName[], label: string, env: BackupEnv): number {
   let removed = 0
-  for (const f of list.slice(keep)) {
+  for (const f of list) {
+    const abs = path.join(env.backupDir, f.name)
     try {
-      fs.rmSync(path.join(env.backupDir, f.name), { force: true })
-      infoCache.delete(path.join(env.backupDir, f.name))
+      fs.rmSync(abs, { force: true })
+      infoCache.delete(abs)
       removed++
     } catch (e) {
-      log.warn(`오래된 백업 삭제 실패: ${f.name}`, (e as Error).message)
+      log.warn(`${label} 삭제 실패: ${f.name}`, (e as Error).message)
     }
   }
   return removed
@@ -303,17 +299,7 @@ function applyRetention(kind: BackupKind, env = backupEnv()): void {
 /** 개인정보 보관 기간이 지난 앱 안 백업 삭제 (종류 무관). 반환: 삭제 개수 */
 export function deleteBackupsOlderThan(days: number, now = Date.now(), env = backupEnv()): number {
   const limit = now - days * 86400000
-  let removed = 0
-  for (const f of scanBackupFiles(env)) {
-    if (new Date(f.createdAt).getTime() >= limit) continue
-    try {
-      fs.rmSync(path.join(env.backupDir, f.name), { force: true })
-      infoCache.delete(path.join(env.backupDir, f.name))
-      removed++
-    } catch (e) {
-      log.warn(`보관 기간 지난 백업 삭제 실패: ${f.name}`, (e as Error).message)
-    }
-  }
+  const removed = removeBackupFiles(scanBackupFiles(env).filter((f) => new Date(f.createdAt).getTime() < limit), '보관 기간 지난 백업', env)
   if (removed) notifyChanged('backup')
   return removed
 }
@@ -359,7 +345,7 @@ export async function createBackup(kind: BackupKind, reason: string): Promise<Ba
     const env = backupEnv()
     try {
       const r = await archiveFromConnection(getDb(), kind, reason, env.backupDir, env)
-      const rel = relToApp(r.file, env)
+      const rel = toAppRelative(r.file, env.appDir)
       applyRetention(kind, env)
       if (kind === 'manual' || kind === 'restore-before') {
         recordJob('BACKUP', `${KIND_MEMO[kind]}: ${reason}`, { total: 1, success: 1, file: rel })
@@ -390,7 +376,7 @@ export async function backupBeforeMigration(dbFile: string, fromVersion: number,
       src = new Database(dbFile, { fileMustExist: true })
       const r = await archiveFromConnection(src, 'preop', `새 버전 첫 실행(DB 구조 변환 v${fromVersion}→v${toVersion})`, env.backupDir, env)
       applyRetention('preop', env)
-      const rel = relToApp(r.file, env)
+      const rel = toAppRelative(r.file, env.appDir)
       log.info(`DB 구조 변환 전 백업 완료 ${rel}`)
       return { ok: true, file: rel }
     } catch (e) {
@@ -450,7 +436,7 @@ export function listBackups(): { dirRel: string; items: BackupEntry[]; totalSize
       totalSize += z.size
       items.push({
         name: f.name,
-        relPath: relToApp(abs, env),
+        relPath: toAppRelative(abs, env.appDir),
         kind: f.kind,
         createdAt: z.info?.createdAt ?? f.createdAt,
         reason: z.info?.reason ?? '',
@@ -465,7 +451,7 @@ export function listBackups(): { dirRel: string; items: BackupEntry[]; totalSize
       /* 목록 사이에 지워진 파일 */
     }
   }
-  return { dirRel: relToApp(env.backupDir, env), items, totalSize }
+  return { dirRel: toAppRelative(env.backupDir, env.appDir), items, totalSize }
 }
 
 /** 마지막 백업 시각 (3일 넘으면 stale) */
@@ -512,8 +498,8 @@ export async function exportBackup(dirAbs: string): Promise<{ file: string }> {
       recordJob('BACKUP', `다른 위치에 백업 실패: ${msg}`, { total: 1, failed: 1 })
       throw new UserError(`다른 위치에 백업하지 못했습니다. 폴더에 쓸 수 있는지 확인하세요.\n(${msg})`)
     }
-    updateSettings({ backup: { exportDir: relToApp(dirAbs, env), lastExportAt: nowIso() } })
-    recordJob('BACKUP', `다른 위치에 백업: ${path.basename(out)}`, { total: 1, success: 1, file: out })
+    updateSettings({ backup: { exportDir: toAppRelative(dirAbs, env.appDir), lastExportAt: nowIso() } })
+    recordJob('BACKUP', `다른 위치에 백업: ${path.basename(out)}`, { total: 1, success: 1, file: toAppRelative(out, env.appDir) })
     markBackupDone(env)
     notifyChanged('settings', 'backup')
     return { file: out }

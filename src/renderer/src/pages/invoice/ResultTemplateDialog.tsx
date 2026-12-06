@@ -9,24 +9,9 @@ import type { ResultFileInfo, ResultTemplate } from '@shared/ipc/invoice'
 import { FileDrop } from './FileDrop'
 import { HeaderRowPicker } from './HeaderRowPicker'
 import { useErrorToast } from './cells'
-import { normTitle } from '@shared/format'
+import { isEnterKey } from '@/lib/keys'
 
 export const RESULT_EXT = ['xls', 'xlsx', 'csv']
-
-const normSpec = normTitle
-
-/** 열 지정('#번호' 또는 제목) → 파일의 열 위치 (main resolveRuleCol과 같은 규칙) */
-export function specIndex(spec: string | null | undefined, file: Pick<ResultFileInfo, 'columns'>): number | null {
-  const s = (spec ?? '').trim()
-  if (!s) return null
-  const m = /^#(\d+)$/.exec(s)
-  if (m) {
-    const i = Number(m[1]) - 1
-    return i >= 0 && i < Math.max(file.columns.length, 1) ? i : null
-  }
-  const i = file.columns.findIndex((c) => normSpec(c.title) === normSpec(s))
-  return i >= 0 ? i : null
-}
 
 /** 열 위치 → 열 지정 (제목이 있으면 제목, 없으면 '#번호') */
 export function specOf(index: number, file: Pick<ResultFileInfo, 'columns' | 'headerRow'>): string {
@@ -314,7 +299,7 @@ export function SaveAsTemplateDialog({
   const trimmed = name.trim()
   const dup = mine.some((t) => t.name === trimmed)
   const submit = async () => {
-    if (!trimmed || dup) return
+    if (!trimmed || dup || busy) return
     setBusy(true)
     try {
       await onSave(trimmed, isDefault)
@@ -343,7 +328,7 @@ export function SaveAsTemplateDialog({
       <div className="rt-saveas">
         <div className="field">
           <label>양식 이름</label>
-          <input className="input" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void submit()} data-autofocus />
+          <input className="input" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => isEnterKey(e) && void submit()} data-autofocus />
           {dup && <span className="hint text-danger">같은 택배사에 이 이름의 양식이 있습니다.</span>}
         </div>
         <table className="count-table">

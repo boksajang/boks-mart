@@ -102,18 +102,22 @@ export function redirectElectronPaths(p: AppPaths): void {
   app.commandLine.appendSwitch('disk-cache-dir', sub('chromium'))
 }
 
-/** 앱폴더 기준 상대경로 → 절대경로 (절대경로면 그대로) */
-export function fromAppRelative(rel: string): string {
-  const { appDir } = getPaths()
+/** 앱폴더 기준 상대경로 → 절대경로 (절대경로면 그대로). appDir를 주면 그 폴더 기준 (백업·복원 단위 테스트용) */
+export function fromAppRelative(rel: string, appDir = getPaths().appDir): string {
   return path.isAbsolute(rel) ? rel : path.join(appDir, ...rel.split(/[\\/]/))
 }
 
-/** 절대경로 → 앱폴더 안이면 상대경로('/' 구분), 밖이면 절대경로 그대로 */
-export function toAppRelative(abs: string): string {
-  const { appDir } = getPaths()
+/** 절대경로 → 앱폴더 안이면 상대경로('/' 구분), 밖이면(다른 드라이브·네트워크 경로 포함) 절대경로 그대로 */
+export function toAppRelative(abs: string, appDir = getPaths().appDir): string {
   const rel = path.relative(appDir, abs)
-  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return abs
+  if (!rel) return '.' // 앱폴더 자신 — 폴더를 옮겨도 따라가도록 상대경로로
+  if (rel.startsWith('..') || path.isAbsolute(rel)) return abs
   return rel.split(path.sep).join('/')
+}
+
+/** 폴더가 없을 때만 만든다 — 드라이브 맨 위(E:\)·공유 폴더 맨 위는 있어도 mkdirSync(recursive)가 EPERM을 낸다 */
+export function ensureDir(dir: string): void {
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true })
 }
 
 /** 출력 폴더 — 설정 폴더가 없으면 output/으로 되돌린다 */

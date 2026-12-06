@@ -1,8 +1,8 @@
 // 기반 IPC 핸들러 등록
 import { app, dialog, shell } from 'electron'
 import fs from 'node:fs'
-import { handle, notifyChanged, UserError } from './ipc'
-import { fromAppRelative, getPaths, toAppRelative } from './appPaths'
+import { handle, notifyChanged, toast, UserError } from './ipc'
+import { fromAppRelative, getPaths, resolveOutputDir, toAppRelative } from './appPaths'
 import {
   clearCredentials,
   getKv,
@@ -44,6 +44,13 @@ export function registerCoreIpc(): void {
     if (!fs.existsSync(abs)) throw new UserError('폴더나 파일을 찾을 수 없습니다.')
     const err = await shell.openPath(abs)
     if (err) throw new UserError(err)
+  })
+  handle('app:openOutputDir', async () => {
+    const { dir, fellBack } = resolveOutputDir(getSettings().export.outputDir)
+    const err = await shell.openPath(dir)
+    if (err) throw new UserError(err)
+    if (fellBack) toast('warn', '설정한 저장 폴더를 찾을 수 없어 앱폴더의 output 폴더를 열었습니다. 환경설정 > 택배 엑셀 양식에서 저장 폴더를 확인하세요.')
+    return { dir: toAppRelative(dir), fellBack }
   })
   handle('app:showItemInFolder', (rel) => {
     const abs = fromAppRelative(rel)

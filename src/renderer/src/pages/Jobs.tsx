@@ -8,18 +8,13 @@ import { useToast } from '@/components/Toast'
 import { api } from '@/lib/api'
 import { useIpc } from '@/hooks/useIpc'
 import { JOB_TYPES, type JobType } from '@shared/constants'
-import { fmtDateTimeSec } from '@shared/format'
+import { fileBaseName, fmtDateTimeSec } from '@shared/format'
 import type { JobRow } from '@shared/ipc/analytics'
 import { MultiSelect } from '@/components/MultiSelect'
 import { JobDetailDialog } from './analytics/JobDetailDialog'
 import './analytics/analytics.css'
 
 const TYPE_OPTIONS = (Object.keys(JOB_TYPES) as JobType[]).map((k) => ({ value: k, label: JOB_TYPES[k] }))
-
-function baseName(p: string): string {
-  const parts = p.split(/[\\/]/)
-  return parts[parts.length - 1] || p
-}
 
 export default function JobsPage() {
   const toast = useToast()
@@ -100,12 +95,12 @@ export default function JobsPage() {
         width: 200,
         interactive: true,
         value: (r) => r.file ?? '',
-        exportValue: (r) => (r.file ? baseName(r.file) : ''),
+        exportValue: (r) => (r.file ? fileBaseName(r.file) : ''),
         cell: (r) =>
           r.file ? (
             <button className="an-file" title={`${r.file}\n클릭하면 폴더를 엽니다`} onClick={() => void openFile(r.file!)}>
               <FolderOpen size={13} />
-              <span>{baseName(r.file)}</span>
+              <span>{fileBaseName(r.file)}</span>
             </button>
           ) : (
             <span className="faint">–</span>

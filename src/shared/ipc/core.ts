@@ -60,6 +60,8 @@ export interface SyncStatus {
 export interface CoreApi {
   'app:info': () => AppInfo
   'app:openPath': (relOrAbs: string) => void
+  /** 택배 엑셀·리포트 저장 폴더 열기 — 설정 폴더가 없으면(USB 뽑힘 등) 실제로 저장되는 output/을 연다 */
+  'app:openOutputDir': () => { dir: string; fellBack: boolean }
   'app:openExternal': (url: string) => void
   'app:showItemInFolder': (relOrAbs: string) => void
   'app:checkUpdate': () => { current: string; latest: string | null; url: string | null; hasUpdate: boolean; notes?: string; pageUrl?: string | null; error?: string }

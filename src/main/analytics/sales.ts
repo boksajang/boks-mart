@@ -23,7 +23,7 @@ import type {
   TopProduct
 } from '@shared/ipc/analytics'
 import type { BadgeCounts } from '@shared/ipc'
-import { addDays, addMonths, daysInMonth, monthEnd, p2, YMD_RE } from '@shared/format'
+import { addDays, addMonths, daysInMonth, lineLevel, monthEnd, p2, YMD_RE } from '@shared/format'
 
 export interface SalesConfig {
   basis: SalesBasis
@@ -436,7 +436,6 @@ export function statsItems(db: DB, scope: Scope): ItemStatsResult {
   )
   const latestProductName = (pid: string) => (pid ? ((nameSt.get(pid) as { product_name: string } | undefined)?.product_name ?? null) : null)
   const pkeyOf = (pid: string | null, itemKey: string | null) => (pid ? `P:${pid}` : (itemKey ?? 'P:?'))
-  const levelOf = (lv: string | null): 'single' | 'option' | 'addon' => (lv === 'option' ? 'option' : lv === 'addon' ? 'addon' : 'single')
 
   interface Acc {
     row: ItemStatsRow
@@ -487,7 +486,7 @@ export function statsItems(db: DB, scope: Scope): ItemStatsResult {
   }
 
   for (const a of childLive) {
-    const lv = levelOf(a.item_level)
+    const lv = lineLevel(a.item_level)
     const p = productOf(a.product_id, a.item_key, lv === 'addon' ? null : a.pname)
     const c = childOf(p, p.row.itemKey, a.item_key, lv, a.pname, a.oname)
     c.orders += a.orders
@@ -499,7 +498,7 @@ export function statsItems(db: DB, scope: Scope): ItemStatsResult {
     c.canceledQty += a.partial_qty ?? 0
   }
   for (const a of childEx) {
-    const lv = levelOf(a.item_level)
+    const lv = lineLevel(a.item_level)
     const p = productOf(a.product_id, a.item_key, lv === 'addon' ? null : a.pname)
     const c = childOf(p, p.row.itemKey, a.item_key, lv, a.pname, a.oname)
     c.canceledQty += a.cq ?? 0

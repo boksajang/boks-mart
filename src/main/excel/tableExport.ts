@@ -1,11 +1,8 @@
 // 현재 표 엑셀 저장 (공통) — ExcelJS로 쓰기
 import ExcelJS from 'exceljs'
-import { dialog, type BrowserWindow } from 'electron'
-import path from 'node:path'
+import type { BrowserWindow } from 'electron'
 import type { ExportTableRequest } from '@shared/ipc'
-import { resolveOutputDir } from '../appPaths'
-import { safeFileName } from '@shared/format'
-import { getSettings } from '../services/config'
+import { askSavePath, writeOrExplain } from '../saveFile'
 import { stampTokens } from '@shared/format'
 import { APP_NAME } from '@shared/constants'
 
@@ -41,12 +38,9 @@ function safeSheetName(s: string): string {
 }
 
 export async function exportTableWithDialog(win: BrowserWindow | null, req: ExportTableRequest): Promise<{ saved: boolean; filePath?: string }> {
-  const { dir } = resolveOutputDir(getSettings().export.outputDir)
   const t = stampTokens()
-  const defaultPath = path.join(dir, safeFileName(`${req.fileName}_${t.YYMMDD}_${t.HHmm}.xlsx`))
-  const opts = { title: '엑셀 저장', defaultPath, filters: [{ name: 'Excel', extensions: ['xlsx'] }] }
-  const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
-  if (res.canceled || !res.filePath) return { saved: false }
-  await writeTableXlsx(req, res.filePath)
-  return { saved: true, filePath: res.filePath }
+  const filePath = await askSavePath(win, { title: '엑셀 저장', fileName: `${req.fileName}_${t.YYMMDD}_${t.HHmm}`, ext: 'xlsx', filterName: 'Excel' })
+  if (!filePath) return { saved: false }
+  await writeOrExplain(filePath, () => writeTableXlsx(req, filePath))
+  return { saved: true, filePath }
 }

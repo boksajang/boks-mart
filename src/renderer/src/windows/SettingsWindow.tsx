@@ -39,32 +39,9 @@ const SECTIONS: SectionDef[] = [
   { id: 'display', label: '화면', desc: '테마와 글자 크기, 앱 정보입니다.', icon: Monitor, Comp: DisplaySection }
 ]
 
-const ALIASES: Record<string, SettingsSectionId> = {
-  connection: 'store',
-  api: 'store',
-  sync: 'collect',
-  ship: 'shipping',
-  template: 'export',
-  templates: 'export',
-  invoice: 'export',
-  result: 'upload',
-  label: 'print',
-  fee: 'sales',
-  fees: 'sales',
-  pii: 'privacy',
-  data: 'privacy',
-  restore: 'backup',
-  ui: 'display',
-  theme: 'display',
-  about: 'display',
-  info: 'display',
-  update: 'display'
-}
-
 export function normalizeSection(s: string | null | undefined): SettingsSectionId | null {
   if (!s) return null
-  if (SECTIONS.some((x) => x.id === s)) return s as SettingsSectionId
-  return ALIASES[s] ?? null
+  return SECTIONS.some((x) => x.id === s) ? (s as SettingsSectionId) : null
 }
 
 export default function SettingsWindow({ initialSection }: { initialSection?: string }) {

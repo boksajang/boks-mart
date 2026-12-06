@@ -1,9 +1,10 @@
 // 배지·처리 대기 숫자 — 수집·처리 후 refreshBadges()로 화면에 방송한다.
 import { getDb } from '../db'
-import { emit } from '../ipc'
+import { emit, notifyChanged } from '../ipc'
+import { log } from '../logger'
 import { getSettings } from './config'
 import { addBusinessDays } from '@shared/format'
-import type { BadgeCounts } from '@shared/ipc'
+import type { BadgeCounts, DataScope } from '@shared/ipc'
 
 export function computeBadges(): BadgeCounts {
   const db = getDb()
@@ -55,4 +56,14 @@ export function refreshBadges(): BadgeCounts {
   const b = computeBadges()
   emit('badges', b)
   return b
+}
+
+/** 데이터 변경 알림 + 배지 갱신 — 처리(발주확인·발송·송장 등) 뒤에 쓴다. 배지 계산 실패는 기록만 하고 넘어간다 */
+export function changedWithBadges(...scopes: DataScope[]): void {
+  notifyChanged(...scopes)
+  try {
+    refreshBadges()
+  } catch (e) {
+    log.warn('배지 갱신 실패', (e as Error).message)
+  }
 }

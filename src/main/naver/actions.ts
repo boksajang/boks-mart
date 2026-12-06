@@ -8,7 +8,7 @@ import { log } from '../logger'
 import { createBackup } from '../services/backup'
 import { assertNaverReadAllowed, isNaverLocked } from '../services/testMode'
 import { addJobItems, addOrderHistory, finishJob, recordJob, startJob, type JobItemInput } from '../services/jobs'
-import { refreshBadges } from '../services/status'
+import { changedWithBadges } from '../services/status'
 import { requireCredentials } from './auth'
 import { chunk, MAX_CONFIRM, MAX_DISPATCH, postApproveCancel, postConfirm, postDelay, postDispatch, queryDetailsAll, type DispatchEntry } from './api'
 import { describeNaverFailure, isUnknownOutcome, MSG_UNKNOWN_RESULT, NaverApiError } from './errors'
@@ -39,15 +39,6 @@ function uniq(ids: string[]): string[] {
 
 function progress(key: string, label: string, done: number, total: number, finished = false): void {
   emit('progress', { key, label, done, total, finished })
-}
-
-function afterChange(...scopes: Parameters<typeof notifyChanged>): void {
-  notifyChanged(...scopes)
-  try {
-    refreshBadges()
-  } catch (e) {
-    log.warn('배지 갱신 실패', (e as Error).message)
-  }
 }
 
 /** 실패 응답 → 결과 행. job_items용 메시지는 코드 + 한글 설명 + 원문 */
@@ -202,7 +193,7 @@ export async function confirmOrders(productOrderIds: string[], opts: { retryOf?:
     const ok = s.filter((x) => x.result === 'success').length
     finishJob(jobId, { total: ids.length, memo: jobMemo(`발주확인 ${ok}건 성공${s.length - ok ? `, ${s.length - ok}건 실패` : ''}`) })
     progress('confirm', '발주확인', ids.length, ids.length, true)
-    afterChange('orders', 'jobs')
+    changedWithBadges('orders', 'jobs')
   }
   return { jobId, results: ids.map((id) => results.get(id) ?? { productOrderId: id, result: 'fail', message: MSG_NO_RESULT }) }
 }
@@ -316,7 +307,7 @@ export async function delayDispatch(
     const ok = [...out.results.values()].filter((x) => x.result === 'success').length
     finishJob(jobId, { total: ids.length, memo: jobMemo(`${reasonDef.label} · 예정일 ${dueDate} · ${ok}건 성공${ids.length - ok ? `, ${ids.length - ok}건 실패` : ''}`) })
     progress('delay', '발송지연', ids.length, ids.length, true)
-    afterChange('orders', 'jobs')
+    changedWithBadges('orders', 'jobs')
   }
   return { jobId, results: ids.map((id) => out.results.get(id) ?? { productOrderId: id, result: 'fail', message: MSG_NO_RESULT }) }
 }
@@ -361,7 +352,7 @@ export async function approveCancel(productOrderIds: string[], opts: { retryOf?:
     const ok = [...out.results.values()].filter((x) => x.result === 'success').length
     finishJob(jobId, { total: ids.length, memo: jobMemo(`취소 승인 ${ok}건 성공${ids.length - ok ? `, ${ids.length - ok}건 실패` : ''}`) })
     progress('cancelApprove', '취소 승인', ids.length, ids.length, true)
-    afterChange('orders', 'packages', 'jobs')
+    changedWithBadges('orders', 'packages', 'jobs')
   }
   return { jobId, results: ids.map((id) => out.results.get(id) ?? { productOrderId: id, result: 'fail', message: MSG_NO_RESULT }) }
 }
@@ -505,7 +496,7 @@ export async function dispatchGroups(
       progress('dispatch', '발송처리', 0, allIds.length, true)
       const msg = `네이버에서 최신 주문 상태를 다시 조회하지 못해 발송처리를 시작하지 않았습니다. ${(e as Error).message}`
       recordJob('ERROR', msg, { total: allIds.length, meta: { stage: 'dispatch-recheck', fileName: opts.fileName ?? null } })
-      afterChange('orders')
+      changedWithBadges('orders')
       throw new UserError(msg)
     }
   }
@@ -688,7 +679,7 @@ export async function dispatchGroups(
       .join(', ')
     finishJob(jobId, { total: totalPo, memo: jobMemo(memo) })
     progress('dispatch', '발송처리', sendTotal, sendTotal, true)
-    afterChange('orders', 'packages', 'trackingFix', 'jobs')
+    changedWithBadges('orders', 'packages', 'trackingFix', 'jobs')
     if (excludedOnRecheck) {
       toast('warn', `재확인 중 제외 ${excludedOnRecheck}개 포장 — 그 사이 취소요청 등이 생겨 발송하지 않았습니다.`, {
         action: { label: '처리 내역', navigate: { page: 'jobs' } }

@@ -1,6 +1,6 @@
 // 주문 도메인 IPC 등록 — 주문 목록·상세·배송지 변경·피킹 리스트
 import { handle, notifyChanged, UserError } from '../ipc'
-import { refreshBadges } from '../services/status'
+import { changedWithBadges } from '../services/status'
 import { listOrders, orderDetail, prepareAction, productOptions } from './query'
 import { changeAddress, getAddressInfo, markAddressSynced, resolveAddressConflict } from './address'
 import { printPicking } from './picking'
@@ -28,8 +28,7 @@ export function register(): void {
   handle('orders:addressInfo', (req) => getAddressInfo(idsOf(req.productOrderIds)))
   handle('orders:changeAddress', (req) => {
     const res = changeAddress(idsOf(req.productOrderIds), req.address, req.reason ?? '')
-    notifyChanged('orders', 'packages')
-    refreshBadges()
+    changedWithBadges('orders', 'packages')
     return res
   })
   handle('orders:markAddressSynced', (req) => {
@@ -40,8 +39,7 @@ export function register(): void {
   handle('orders:resolveAddressConflict', (req) => {
     if (req.use !== 'app' && req.use !== 'naver') throw new UserError('사용할 주소를 선택해 주세요.')
     const resolved = resolveAddressConflict(idsOf(req.productOrderIds), req.use)
-    notifyChanged('orders', 'packages')
-    refreshBadges()
+    changedWithBadges('orders', 'packages')
     return { resolved }
   })
   handle('orders:printPicking', (req) => printPicking(idsOf(req.productOrderIds)))

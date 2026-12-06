@@ -234,7 +234,6 @@
 /* 샘플 파일에서 열 가져오기 */
 .smp { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .smp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 14px; }
-.smp-start { grid-column: 1 / -1; }
 .smp-opts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
 .smp-cols { border: 1px solid var(--border-subtle); border-radius: var(--radius); overflow: auto; max-height: min(38vh, 380px); flex: none; }
 .smp-file { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 7px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius); background: var(--surface-sunken); }
@@ -262,7 +261,6 @@
 .rt-req { background: var(--accent-tint); color: var(--accent-fg); }
 .rt-opt { background: var(--surface-3); color: var(--text-2); }
 .rt-fileinfo { font-size: 0.86rem; margin-bottom: -6px; }
-.rt-preview { max-height: 200px; border: 1px solid var(--border-subtle); border-radius: var(--radius); }
 .rt-saveas { display: flex; flex-direction: column; gap: 12px; }
 .rt-saveas .count-table td { font-size: 0.95rem; font-weight: 600; overflow-wrap: anywhere; }
 
@@ -281,17 +279,6 @@
 .rtl-spec { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.92rem; color: var(--text-2); }
 .rtl-actions { text-align: right !important; }
 .rtl-empty { text-align: center !important; color: var(--text-3); padding: 18px 10px !important; line-height: 1.6; }
-
-/* 양식 파일 내보내기 대상·가져오기 결과 */
-.tf-list { display: flex; flex-direction: column; border: 1px solid var(--border-subtle); border-radius: var(--radius); max-height: min(48vh, 380px); overflow: auto; }
-.tf-item { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--border-subtle); min-width: 0; }
-.tf-item:last-child { border-bottom: 0; }
-.tf-all { background: var(--surface-2); font-weight: 600; }
-.tf-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tf-meta { margin-left: auto; color: var(--text-3); font-size: 0.82rem; white-space: nowrap; }
-.tf-report { display: flex; flex-direction: column; gap: 10px; max-height: min(46vh, 360px); overflow: auto; }
-.tf-report-head { font-weight: 700; font-size: 0.9rem; margin-bottom: 4px; }
-.tf-report ul { margin: 0; padding-left: 18px; line-height: 1.6; font-size: 0.92rem; }
 
 /* 결과 파일 규칙 편집기 (표 공용) */
 .rr-table { width: 100%; border-collapse: collapse; }

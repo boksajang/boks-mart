@@ -13,7 +13,7 @@ import { useApp } from '@/lib/app-context'
 import { ORDER_UI_STATUS_LABEL, SELLER_CENTER_URLS, type OrderUiStatus } from '@shared/constants'
 import { fmtDateTime, won } from '@shared/format'
 import type { ActionOutcomeDto } from '@shared/ipc/naver'
-import { ORDERS_TABS, TAB_STATUSES, type OrderRow, type OrdersTab, type PrepareActionRes } from '@shared/ipc/orders'
+import { ORDERS_TABS, TAB_STATUSES, type OrdersTab, type PrepareActionRes } from '@shared/ipc/orders'
 import { MultiSelect } from '@/components/MultiSelect'
 import TrackingChangeDialog from '@/pages/invoice/TrackingChangeDialog'
 import AddressChangeDialog from './orders/AddressChangeDialog'
@@ -21,7 +21,7 @@ import OrderDetailDialog from './orders/OrderDetailDialog'
 import { AddressConflictDialog } from './orders/AddressConflictPanel'
 import { DelayDialog, type DelayInput } from './orders/DelayDialog'
 import { makePeriod, PeriodFilter, periodRange, ProductFilter, type PeriodValue } from './orders/Filters'
-import { buildColumns, buildTree, DEFAULT_SORT, GROUP_PREFIX, type TRow } from './orders/columns'
+import { buildColumns, buildTree, DEFAULT_SORT, GROUP_PREFIX, representative, type TRow } from './orders/columns'
 import { errorMessage, isPending, TAB_LABEL } from './orders/common'
 import './orders/orders.css'
 
@@ -370,7 +370,6 @@ export default function OrdersPage() {
   // ── 우클릭·더블클릭 ──
   const orderPendingIds = (orderId: string) => rows.filter((r) => r.orderId === orderId && isPending(r)).map((r) => r.productOrderId)
   const orderConflictIds = (orderId: string) => rows.filter((r) => r.orderId === orderId && r.addressBadge === 'conflict').map((r) => r.productOrderId)
-  const representative = (r: TRow): OrderRow => (r.group ? r.group.children[0] : r)
 
   const copy = async (text: string, label: string) => {
     try {

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Search, X } from 'lucide-react'
 import { addDays, addMonths, todayKst } from '@shared/format'
+import { isEnterKey } from '@/lib/keys'
 
 export function SearchInput({ value, onChange, placeholder = '검색', width = 220, delay = 250 }: { value: string; onChange: (v: string) => void; placeholder?: string; width?: number; delay?: number }) {
   const [v, setV] = useState(value)
@@ -22,7 +23,7 @@ export function SearchInput({ value, onChange, placeholder = '검색', width = 2
           t.current = setTimeout(() => onChange(nv), delay)
         }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') {
+          if (isEnterKey(e)) {
             if (t.current) clearTimeout(t.current)
             onChange(v)
           }
@@ -112,7 +113,7 @@ export function NumberInput({ value, onChange, min, max, width = 80, className =
       onChange={(e) => setText(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+        if (isEnterKey(e)) (e.target as HTMLInputElement).blur()
       }}
     />
   )

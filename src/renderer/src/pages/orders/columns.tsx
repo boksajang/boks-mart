@@ -14,6 +14,11 @@ export interface TRow extends OrderRow {
 export const GROUP_PREFIX = 'G:'
 
 /** 주문번호로 묶기 — 상품주문이 2건 이상인 주문만 합성 행 아래로 접는다 */
+/** 묶음 행이면 첫 상품주문, 아니면 그 행 (상세·우클릭 메뉴 기준) */
+export function representative(r: TRow): OrderRow {
+  return r.group ? r.group.children[0] : r
+}
+
 export function buildTree(rows: OrderRow[]): TRow[] {
   const byOrder = new Map<string, OrderRow[]>()
   for (const r of rows) {

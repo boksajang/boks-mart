@@ -6,6 +6,7 @@ import { useDialog } from '@/components/Modal'
 import { useToast } from '@/components/Toast'
 import { useIpc } from '@/hooks/useIpc'
 import { api } from '@/lib/api'
+import { isEnterKey } from '@/lib/keys'
 import { useApp } from '@/lib/app-context'
 import { CARRIERS, CARRIER_KEYS, carrierLabel, type CarrierKey } from '@shared/constants'
 import { josa, makeExportFileName } from '@shared/format'
@@ -522,7 +523,7 @@ export default function TemplateEditor() {
             <button className="btn sm" onClick={() => void pickFolder()}>
               <FolderOpen size={13} /> 폴더 선택
             </button>
-            <button className="btn sm" onClick={() => void api('app:openPath', outDir).catch(err)}>
+            <button className="btn sm" onClick={() => void api('app:openOutputDir').catch(err)}>
               열기
             </button>
             {outDir !== 'output' && (
@@ -552,7 +553,7 @@ export default function TemplateEditor() {
         <div className="tpl-out-row">
           <span className="field-label">파일명 패턴</span>
           <div className="tpl-out-ctl">
-            <input className="input tpl-path" value={pattern} onChange={(e) => setPattern(e.target.value)} onBlur={() => void savePattern(pattern)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} placeholder="{택배사}_{YYMMDD}_{HHmm}" />
+            <input className="input tpl-path" value={pattern} onChange={(e) => setPattern(e.target.value)} onBlur={() => void savePattern(pattern)} onKeyDown={(e) => isEnterKey(e) && (e.target as HTMLInputElement).blur()} placeholder="{택배사}_{YYMMDD}_{HHmm}" />
             <div className="tpl-tokens">
               {NAME_TOKENS.map((t) => (
                 <button

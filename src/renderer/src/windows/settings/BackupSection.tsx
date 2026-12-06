@@ -1,7 +1,7 @@
 // 백업·복원 (10-1장) — 목록, 지금 백업, 다른 위치에 백업, 파일에서 복원, 복원 미리보기
 import { useState } from 'react'
 import { AlertTriangle, ArchiveRestore, DatabaseBackup, FolderOpen, HardDriveUpload, RotateCcw, Trash2 } from 'lucide-react'
-import { fmtDate, fmtDateTime } from '@shared/format'
+import { fileBaseName, fmtDate, fmtDateTime } from '@shared/format'
 import type { BackupEntry, BackupKindId, BackupSourceReq, RestorePreview } from '@shared/ipc/admin'
 import { api } from '@/lib/api'
 import { useIpc } from '@/hooks/useIpc'
@@ -30,7 +30,7 @@ export default function BackupSection() {
     try {
       const r = await api('backup:create')
       void list.reload()
-      await dialog.alert({ title: '백업했습니다', message: `${r.file.split('/').pop()}\n앱 안 백업 목록에 추가했습니다.` })
+      await dialog.alert({ title: '백업했습니다', message: `${fileBaseName(r.file)}\n앱 안 백업 목록에 추가했습니다.` })
     } catch (e) {
       await dialog.alert({ title: '백업하지 못했습니다', message: errMsg(e) })
     } finally {

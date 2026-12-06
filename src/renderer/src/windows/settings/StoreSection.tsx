@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, ExternalLink, FlaskConical, KeyRound, Link2Off, ShieldAlert, XCircle } from 'lucide-react'
 import { SELLER_CENTER_URLS } from '@shared/constants'
-import { fmtDateTime } from '@shared/format'
+import { fileBaseName, fmtDateTime } from '@shared/format'
 import { api } from '@/lib/api'
 import { useIpc } from '@/hooks/useIpc'
 import { useDialog } from '@/components/Modal'
@@ -242,7 +242,7 @@ function TestModeGroup() {
               <div className="st-alert-title">테스트 모드 사용 중 — 네이버에 아무것도 반영하지 않습니다</div>
               <div className="st-alert-text">
                 {tm.since ? `${fmtDateTime(tm.since)}부터 ` : ''}발주확인·발송처리·발송지연·취소 승인은 앱 안에서만 처리되고, 주문 가져오기·자동 새로고침·재조회는 멈춰 있습니다.
-                {tm.backupFile ? ` 시작 전 백업: ${tm.backupFile.split(/[\\/]/).pop()}` : ''}
+                {tm.backupFile ? ` 시작 전 백업: ${fileBaseName(tm.backupFile)}` : ''}
               </div>
             </div>
           </div>

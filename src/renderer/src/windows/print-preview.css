@@ -2,6 +2,11 @@
 .print-paper-wrap { display: flex; justify-content: center; }
 .print-paper { width: 210mm; min-height: 297mm; padding: 12mm 10mm 14mm; box-shadow: 0 4px 24px rgba(0, 0, 0, 0.35); background: #fff; user-select: text; }
 .print-app .titlebar .btn { -webkit-app-region: no-drag; }
+/* 여러 장(.page)으로 된 출력물은 미리보기에서도 장마다 따로 된 A4 종이로 보여 준다 (인쇄·PDF와 같은 쪽 나눔) */
+@media screen {
+  .print-paper:has(> .page) { width: auto; min-height: 0; padding: 0; box-shadow: none; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+  .print-paper.print-doc > .page { width: 210mm; min-height: 297mm; padding: 12mm 10mm 14mm; box-sizing: border-box; background: #fff; box-shadow: 0 4px 24px rgba(0, 0, 0, 0.35); }
+}
 
 @media print {
   html, body, #root { height: auto !important; overflow: visible !important; background: #fff !important; }

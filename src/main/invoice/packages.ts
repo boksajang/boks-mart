@@ -3,7 +3,7 @@ import { getDb, nowIso, selectIn, tx } from '../db'
 import { getSettings } from '../services/config'
 import { addOrderHistory } from '../services/jobs'
 import { UserError } from '../ipc'
-import { charLen, josa, stampTokens } from '@shared/format'
+import { charLen, josa, lineLevel, stampTokens } from '@shared/format'
 import type { CarrierKey } from '@shared/constants'
 import { FARE_TYPES, type FareType } from '@shared/settings'
 import type { LoadResult, PackageLine, PackageListResult, PackagePatch, PackageRow, PackageStatus, PackageWarning } from '@shared/ipc/invoice'
@@ -196,10 +196,6 @@ function loadPackages(packageNos: string[] | null): PackageDbRow[] {
   return selectIn<PackageDbRow>(packageNos, (ph) => `SELECT * FROM packages WHERE package_no IN ${ph}`)
 }
 
-function levelOf(v: string | null): PackageLine['level'] {
-  return v === 'addon' ? 'addon' : v === 'option' ? 'option' : 'single'
-}
-
 /** 내용물 줄 정렬: 주문 → 상품 → (단일·옵션 먼저, 추가상품 나중) → 포장 등록 순 */
 function sortMembers(ms: MemberDbRow[]): MemberDbRow[] {
   const firstSeen = new Map<string, number>()
@@ -227,7 +223,7 @@ function buildRow(p: PackageDbRow, membersRaw: MemberDbRow[]): PackageRow {
   const lines: PackageLine[] = []
   const sources: LineSource[] = []
   for (const m of members) {
-    const level = levelOf(m.item_level)
+    const level = lineLevel(m.item_level)
     const display = (m.line_display ?? m.product_name ?? '').trim()
     const option = m.option_display && m.option_display.trim() ? m.option_display.trim() : null
     const src: LineSource = {

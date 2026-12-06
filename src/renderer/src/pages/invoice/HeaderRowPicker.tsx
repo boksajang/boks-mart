@@ -1,14 +1,9 @@
 // 열 제목 행 고르기 — 엑셀 위쪽 몇 행을 보여 주고 '몇 번째 행이 열 제목인지'만 고르게 한다 (택배 엑셀 양식·결과 파일 양식·송장정보 등록 공용)
 import { Select } from '@/components/Inputs'
-import type { PreviewCols } from './ResultFilePreview'
+import { colLetter } from '@shared/format'
+import { colTag, type PreviewCols } from './ResultFilePreview'
 
 const NO_HEADER = -1
-
-function colLetter(i: number): string {
-  let s = ''
-  for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s
-  return s
-}
 
 const rowText = (r: string[]) =>
   r
@@ -63,10 +58,8 @@ export function HeaderRowPicker({
   cols?: PreviewCols
 }) {
   const width = Math.min(60, Math.max(1, ...rows.map((r) => r.length)))
-  const tag = (i: number) =>
-    !cols ? '' : i === cols.trackingCol ? 'col-tracking' : i === cols.keyCol ? 'col-key' : i === cols.nameCol ? 'col-name' : i === cols.printedAtCol ? 'col-printed' : ''
-  const tagLabel = (i: number) =>
-    !cols ? '' : i === cols.trackingCol ? '송장번호' : i === cols.keyCol ? '고유번호' : i === cols.nameCol ? '이름' : i === cols.printedAtCol ? '출력시각' : ''
+  const tag = (i: number) => colTag(cols, i).cls
+  const tagLabel = (i: number) => colTag(cols, i).label
   return (
     <div className={`hrp ${busy ? 'busy' : ''}`}>
       <div className="hrp-bar">

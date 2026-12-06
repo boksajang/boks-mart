@@ -1,12 +1,9 @@
 // 출력 공통 — 미리보기 창(앱 내) + 인쇄(시스템 대화상자) + PDF 저장. A4 세로 기본.
 // 각 출력물 모듈은 openPrintPreview({ title, bodyHtml, defaultFileName })만 호출한다.
-import { BrowserWindow, dialog } from 'electron'
+import type { BrowserWindow } from 'electron'
 import fs from 'node:fs'
-import path from 'node:path'
 import { createSecondaryWindow } from '../windows'
-import { resolveOutputDir } from '../appPaths'
-import { safeFileName } from '@shared/format'
-import { getSettings } from '../services/config'
+import { askSavePath, writeOrExplain } from '../saveFile'
 
 export interface PrintDoc {
   title: string
@@ -39,7 +36,8 @@ export const PRINT_BASE_CSS = `
 .print-doc .sub { color: #333; font-size: 9pt; }
 .print-doc .group-head td { background: #f3f3f3; font-weight: 700; }
 .print-doc .subtotal td { font-weight: 700; border-top: 0.5mm solid #000; }
-.print-doc .page { break-after: page; page-break-after: always; }
+/* .page = 한 장(새 쪽에서 시작). 앱 공통 .page(flex 레이아웃)를 덮어쓴다 */
+.print-doc .page { display: block; flex: none; min-height: 0; break-after: page; page-break-after: always; }
 .print-doc .page:last-child { break-after: auto; page-break-after: auto; }
 .print-doc .sign { margin-top: 6mm; display: flex; justify-content: flex-end; gap: 4mm; align-items: center; }
 .print-doc .sign .box { width: 40mm; height: 12mm; border: 0.3mm solid #000; }
@@ -70,15 +68,10 @@ export async function printWindow(win: BrowserWindow, docId: string): Promise<{ 
 
 export async function savePdf(win: BrowserWindow, docId: string): Promise<{ saved: boolean; filePath?: string }> {
   const d = docs.get(docId)
-  const { dir } = resolveOutputDir(getSettings().export.outputDir)
-  const res = await dialog.showSaveDialog(win, {
-    title: 'PDF 저장',
-    defaultPath: path.join(dir, safeFileName(`${d?.defaultFileName ?? '출력물'}.pdf`)),
-    filters: [{ name: 'PDF', extensions: ['pdf'] }]
-  })
-  if (res.canceled || !res.filePath) return { saved: false }
+  const filePath = await askSavePath(win, { title: 'PDF 저장', fileName: d?.defaultFileName ?? '출력물', ext: 'pdf', filterName: 'PDF' })
+  if (!filePath) return { saved: false }
   const pdf = await win.webContents.printToPDF({ pageSize: 'A4', landscape: !!d?.landscape, printBackground: true, preferCSSPageSize: true })
-  fs.writeFileSync(res.filePath, pdf)
-  return { saved: true, filePath: res.filePath }
+  await writeOrExplain(filePath, () => fs.writeFileSync(filePath, pdf))
+  return { saved: true, filePath }
 }
 

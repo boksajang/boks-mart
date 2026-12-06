@@ -146,7 +146,6 @@ export const ORDER_SHEET_CSS = `
 .osheet .q.multi { background: #000; color: #fff; }
 .osheet .os-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 4mm; padding-top: 2mm; border-top: 0.6mm solid #000; font-size: 12pt; font-weight: 700; break-inside: avoid; }
 .osheet .thanks { text-align: right; margin-top: 4mm; font-size: 10.5pt; }
-@media screen { .osheet + .osheet { margin-top: 12mm; padding-top: 10mm; border-top: 0.5mm dashed #999; } }
 `
 
 function itemRow(l: OrderSheetLine, i: number): string {

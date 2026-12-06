@@ -4,7 +4,7 @@ import { Ban, Copy, TreePalm, MapPinOff, PhoneOff, RefreshCw, TriangleAlert, Unl
 import { copyText } from '@/lib/api'
 import { useCommitInput } from '@/hooks/useCommitInput'
 import { useToast } from '@/components/Toast'
-import { fmtDateTime } from '@shared/format'
+import { fileBaseName, fmtDateTime } from '@shared/format'
 import {
   MATCH_VERDICT_LABEL,
   PACKAGE_STATUS_LABEL,
@@ -13,6 +13,7 @@ import {
   type PackageRow,
   type PackageWarning
 } from '@shared/ipc/invoice'
+import { isEnterKey } from '@/lib/keys'
 
 /** 셀 안 텍스트 편집 — Enter/blur로 저장, Esc로 취소 */
 export function EditableText({
@@ -80,12 +81,6 @@ export function WarningIcons({ warnings }: { warnings: PackageWarning[] }) {
       ))}
     </span>
   )
-}
-
-export function fileBaseName(p: string | null | undefined): string {
-  if (!p) return ''
-  const parts = p.split(/[\\/]/)
-  return parts[parts.length - 1]
 }
 
 export function PackageStatusCell({ row }: { row: PackageRow }) {
@@ -204,7 +199,7 @@ export function EditableNumber({
       onChange={(e) => setText(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+        if (isEnterKey(e)) (e.target as HTMLInputElement).blur()
         if (e.key === 'Escape') {
           e.stopPropagation()
           cancel.current = true

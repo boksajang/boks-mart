@@ -8,6 +8,7 @@ import { getSettings } from '../services/config'
 import { addJobItems, finishJob, startJob, type JobItemInput } from '../services/jobs'
 import { resolveOutputDir, toAppRelative } from '../appPaths'
 import { UserError } from '../ipc'
+import { writeOrExplain } from '../saveFile'
 import { APP_NAME } from '@shared/constants'
 import { charLen, cutChars, makeExportFileName } from '@shared/format'
 import type { Settings } from '@shared/settings'
@@ -187,18 +188,13 @@ export function selectExportRows(packageNos: string[]): { all: PackageRow[]; row
 }
 
 /** 설정 기준 기본 저장 경로 (폴더 + 파일명 패턴). 같은 이름이 있으면 _2, _3 … */
-export function defaultExportPath(templateId: number | null | undefined, dirOverride?: string | null): { abs: string; fellBack: boolean; fileType: ExportFileType } {
-  return exportPathFor(getSettings(), getTemplate(templateId), dirOverride)
-}
-
-function exportPathFor(s: Settings, t: ExportTemplate, dirOverride?: string | null): { abs: string; fellBack: boolean; fileType: ExportFileType } {
-  const resolved = resolveOutputDir(s.export.outputDir)
-  const dir = dirOverride && fs.existsSync(dirOverride) ? dirOverride : resolved.dir
-  return { abs: uniquePath(dir, makeExportFileName(s.export.fileNamePattern, t), t.fileType), fellBack: !dirOverride && resolved.fellBack, fileType: t.fileType }
+export function defaultExportPath(templateId: number | null | undefined, s: Settings = getSettings(), t: ExportTemplate = getTemplate(templateId)): { abs: string; fellBack: boolean; fileType: ExportFileType } {
+  const { dir, fellBack } = resolveOutputDir(s.export.outputDir)
+  return { abs: uniquePath(dir, makeExportFileName(s.export.fileNamePattern, t), t.fileType), fellBack, fileType: t.fileType }
 }
 
 /** 저장 위치를 고른 경우 확장자를 양식 파일 형식에 맞춘다 */
-export function withExportExt(filePath: string, fileType: ExportFileType): string {
+function withExportExt(filePath: string, fileType: ExportFileType): string {
   const ext = path.extname(filePath).toLowerCase().replace('.', '')
   return ext === fileType ? filePath : `${filePath}.${fileType}`
 }
@@ -214,20 +210,13 @@ export async function exportPackages(packageNos: string[], templateId: number | 
   let abs: string
   let fellBack = false
   if (targetPath) {
-    abs = withExportExt(targetPath, t.fileType)
-    fs.mkdirSync(path.dirname(abs), { recursive: true })
+    abs = withExportExt(targetPath, t.fileType) // 저장 대화상자는 이미 있는 폴더만 돌려주므로 폴더를 만들지 않는다 (드라이브 맨 위 폴더는 mkdir이 EPERM)
   } else {
-    const d = exportPathFor(s, t)
+    const d = defaultExportPath(t.id, s, t)
     abs = d.abs
     fellBack = d.fellBack
   }
-  try {
-    fs.writeFileSync(abs, buf)
-  } catch (e) {
-    const code = (e as NodeJS.ErrnoException).code
-    if (code === 'EBUSY' || code === 'EPERM' || code === 'EACCES') throw new UserError(`파일을 저장할 수 없습니다. 같은 파일이 엑셀에서 열려 있거나 쓰기 권한이 없는 위치입니다. (${path.basename(abs)})`)
-    throw e
-  }
+  await writeOrExplain(abs, () => fs.writeFileSync(abs, buf))
   const rel = toAppRelative(abs)
   const fileName = path.basename(abs)
 

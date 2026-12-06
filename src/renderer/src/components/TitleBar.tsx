@@ -120,19 +120,15 @@ export function TitleBar() {
   )
 }
 
-export function WindowControls({ maximized, closeOnly }: { maximized?: boolean; closeOnly?: boolean }) {
+export function WindowControls({ maximized }: { maximized?: boolean }) {
   return (
     <div className="win-ctrls">
-      {!closeOnly && (
-        <>
-          <button className="win-btn" onClick={() => void api('win:minimize')} aria-label="최소화" title="최소화">
-            <Minus size={16} />
-          </button>
-          <button className="win-btn" onClick={() => void api('win:toggleMaximize')} aria-label={maximized ? '이전 크기로' : '최대화'} title={maximized ? '이전 크기로' : '최대화'}>
-            {maximized ? <Copy size={13} style={{ transform: 'scaleX(-1)' }} /> : <Square size={13} />}
-          </button>
-        </>
-      )}
+      <button className="win-btn" onClick={() => void api('win:minimize')} aria-label="최소화" title="최소화">
+        <Minus size={16} />
+      </button>
+      <button className="win-btn" onClick={() => void api('win:toggleMaximize')} aria-label={maximized ? '이전 크기로' : '최대화'} title={maximized ? '이전 크기로' : '최대화'}>
+        {maximized ? <Copy size={13} style={{ transform: 'scaleX(-1)' }} /> : <Square size={13} />}
+      </button>
       <button className="win-btn close" onClick={() => void api('win:close')} aria-label="닫기" title="닫기">
         <X size={17} />
       </button>

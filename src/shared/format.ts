@@ -40,23 +40,17 @@ export function kstParts(v: string | number | Date): {
 /** 두 자리 0 채움 */
 export const p2 = (n: number): string => String(n).padStart(2, '0')
 
-/** YYYY-MM-DD HH:mm */
-export function fmtDateTime(v: string | null | undefined): string {
+/** YYYY-MM-DD HH:mm (withSec면 :ss까지), 한국 시간 */
+export function fmtDateTime(v: string | null | undefined, withSec = false): string {
   if (!v) return ''
   const t = new Date(v).getTime()
   if (Number.isNaN(t)) return ''
   const k = kstParts(t)
-  return `${k.y}-${p2(k.m)}-${p2(k.d)} ${p2(k.hh)}:${p2(k.mm)}`
+  return `${k.y}-${p2(k.m)}-${p2(k.d)} ${p2(k.hh)}:${p2(k.mm)}${withSec ? `:${p2(k.ss)}` : ''}`
 }
 
 /** YYYY-MM-DD HH:mm:ss */
-export function fmtDateTimeSec(v: string | null | undefined): string {
-  if (!v) return ''
-  const t = new Date(v).getTime()
-  if (Number.isNaN(t)) return ''
-  const k = kstParts(t)
-  return `${k.y}-${p2(k.m)}-${p2(k.d)} ${p2(k.hh)}:${p2(k.mm)}:${p2(k.ss)}`
-}
+export const fmtDateTimeSec = (v: string | null | undefined): string => fmtDateTime(v, true)
 
 /** YYYY-MM-DD */
 export function fmtDate(v: string | null | undefined): string {
@@ -247,4 +241,23 @@ export function escHtml(v: unknown): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
+}
+
+/** 0부터 센 열 번호 → 엑셀 열 이름 (0 → A, 26 → AA) */
+export function colLetter(i: number): string {
+  let s = ''
+  for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s
+  return s
+}
+
+/** DB의 item_level → 상품 줄 종류 (옵션·추가상품이 아니면 단일상품) */
+export function lineLevel(v: string | null | undefined): 'single' | 'option' | 'addon' {
+  return v === 'option' ? 'option' : v === 'addon' ? 'addon' : 'single'
+}
+
+/** 경로에서 파일 이름만 (윈도우 '\' · 맥 '/' 구분 모두) */
+export function fileBaseName(p: string | null | undefined): string {
+  if (!p) return ''
+  const parts = p.split(/[\\/]/)
+  return parts[parts.length - 1] || p
 }

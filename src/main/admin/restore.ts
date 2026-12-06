@@ -5,19 +5,19 @@ import { app } from 'electron'
 import Database from 'better-sqlite3'
 import fs from 'node:fs'
 import path from 'node:path'
+import { fromAppRelative, toAppRelative } from '../appPaths'
 import { closeDb, getDb, nowIso } from '../db'
 import { SCHEMA_VERSION } from '../db/schema'
 import { UserError } from '../ipc'
 import { log } from '../logger'
 import {
-  absFromApp,
   backupEnv,
   createBackup,
   currentDbInfo,
   inspectDbFile,
   readBackupZipInfo,
-  relToApp,
   resolveBackupFile,
+  rmDbFiles,
   type BackupEnv
 } from '../services/backup'
 import { readZip } from './zipReader'
@@ -97,7 +97,7 @@ function verifyZipDb(zipAbs: string, env: Pick<BackupEnv, 'tempDir'>): { schemaV
     if (chk.schemaVersion > SCHEMA_VERSION) throw new UserError('이 백업은 더 새 버전의 앱에서 만들어졌습니다. 앱을 먼저 업데이트하세요.')
     return { schemaVersion: chk.schemaVersion }
   } finally {
-    for (const f of [tmp, `${tmp}-journal`, `${tmp}-wal`, `${tmp}-shm`]) fs.rmSync(f, { force: true })
+    rmDbFiles(tmp)
   }
 }
 
@@ -127,7 +127,7 @@ export async function requestRestore(src: BackupSourceReq, restoreConfig: boolea
     verifyZipDb(staged, env)
 
     const marker: RestoreMarker = {
-      zipRelPath: relToApp(staged, env),
+      zipRelPath: toAppRelative(staged, env.appDir),
       restoreConfig: restoreConfig && z.hasConfig,
       sourceName: path.basename(abs),
       backupCreatedAt: info.createdAt ?? null,
@@ -207,7 +207,7 @@ export function applyPendingRestore(paths: Pick<BackupEnv, 'appDir' | 'dataDir' 
     return { applied: false, error: (e as Error).message }
   }
 
-  const zipAbs = absFromApp(marker.zipRelPath, paths as BackupEnv)
+  const zipAbs = fromAppRelative(marker.zipRelPath, paths.appDir)
   const tmp = `${paths.db}.restore-tmp`
   const { zipRelPath: _omit, ...rest } = marker
   void _omit

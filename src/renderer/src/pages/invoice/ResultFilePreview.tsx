@@ -8,11 +8,20 @@ export interface PreviewCols {
   printedAtCol?: number | null
 }
 
+/** 고른 열 표시 — 칸 색(class)과 머리글 꼬리표. 고른 열이 아니면 빈 문자열 */
+export function colTag(cols: PreviewCols | undefined, i: number): { cls: string; label: string } {
+  if (!cols) return { cls: '', label: '' }
+  if (i === cols.trackingCol) return { cls: 'col-tracking', label: '송장번호' }
+  if (i === cols.keyCol) return { cls: 'col-key', label: '고유번호' }
+  if (i === cols.nameCol) return { cls: 'col-name', label: '이름' }
+  if (i === cols.printedAtCol) return { cls: 'col-printed', label: '출력시각' }
+  return { cls: '', label: '' }
+}
+
 export function ResultFilePreview({ file, cols, className = '' }: { file: Pick<ResultFileInfo, 'columns' | 'preview' | 'headerRow'>; cols: PreviewCols; className?: string }) {
   const width = Math.max(file.columns.length, ...file.preview.map((r) => r.length))
-  const tag = (i: number) =>
-    i === cols.trackingCol ? 'col-tracking' : i === cols.keyCol ? 'col-key' : i === cols.nameCol ? 'col-name' : i === cols.printedAtCol ? 'col-printed' : ''
-  const tagLabel = (i: number) => (i === cols.trackingCol ? '송장번호' : i === cols.keyCol ? '고유번호' : i === cols.nameCol ? '이름' : i === cols.printedAtCol ? '출력시각' : '')
+  const tag = (i: number) => colTag(cols, i).cls
+  const tagLabel = (i: number) => colTag(cols, i).label
   return (
     <div className={`upl-preview ${className}`}>
       <table>

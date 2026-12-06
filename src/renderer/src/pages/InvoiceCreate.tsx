@@ -26,10 +26,10 @@ import { useToast } from '@/components/Toast'
 import { useIpc } from '@/hooks/useIpc'
 import { api, copyText } from '@/lib/api'
 import { useApp } from '@/lib/app-context'
-import { normalizeTel, won } from '@shared/format'
+import { fileBaseName, normalizeTel, won } from '@shared/format'
 import { FARE_TYPES, type FareType } from '@shared/settings'
 import type { ExportResult, PackagePatch, PackageRow } from '@shared/ipc/invoice'
-import { EditableNumber, EditableText, PackageStatusCell, WarningIcons, fileBaseName, useErrorToast, warningText } from './invoice/cells'
+import { EditableNumber, EditableText, PackageStatusCell, WarningIcons, useErrorToast, warningText } from './invoice/cells'
 import BatchEditPopover from './invoice/BatchEditPopover'
 import TrackingChangeDialog from './invoice/TrackingChangeDialog'
 import AddressChangeDialog from './orders/AddressChangeDialog'
@@ -542,7 +542,7 @@ export default function InvoiceCreatePage() {
                 y: b.bottom + 4,
                 items: [
                   { label: '다른 위치에 저장…', icon: <FolderOpen size={14} />, onClick: () => void exportRows(targetRows(), { saveAs: true }) },
-                  { label: '저장 폴더 열기', icon: <FolderOpen size={14} />, onClick: () => void api('app:openPath', settings?.export.outputDir || 'output').catch((err) => errorToast(err)) },
+                  { label: '저장 폴더 열기', icon: <FolderOpen size={14} />, onClick: () => void api('app:openOutputDir').catch((err) => errorToast(err)) },
                   'sep',
                   { label: '저장 위치·파일명 설정', icon: <SlidersHorizontal size={14} />, onClick: () => void api('win:openSettings', 'export') }
                 ]

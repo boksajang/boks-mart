@@ -2,8 +2,8 @@
 import path from 'node:path'
 import { UserError } from '../ipc'
 import { TOP_ROWS, type ExportFileType, type SampleColumn, type SampleTemplateResult, type TemplateField } from '@shared/ipc/invoice'
-import { colLetter, detectHeaderRow, readResultGrid } from './resultFile'
-import { normTitle } from '@shared/format'
+import { detectHeaderRow, readResultGrid } from './resultFile'
+import { colLetter, normTitle } from '@shared/format'
 import { PACKAGE_NO_RE, carrierFromFileName } from '@shared/constants'
 
 const norm = (s: string) => normTitle(s).replace(/[/*]/g, '')

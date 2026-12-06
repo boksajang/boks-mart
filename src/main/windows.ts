@@ -35,7 +35,8 @@ function baseOptions(): Electron.BrowserWindowConstructorOptions {
   return {
     show: false,
     icon: appIcon(),
-    frame: false,
+    // 윈도우: 프레임 없음 + 앱 자체 창 버튼 / 맥: 기본 프레임 + 숨은 제목줄(신호등 버튼은 macOS가 그린다, Electron 권장 방식)
+    frame: isMac,
     titleBarStyle: isMac ? 'hidden' : undefined,
     trafficLightPosition: isMac ? { x: 14, y: 20 } : undefined,
     backgroundColor: '#2B2D31',
@@ -125,24 +126,20 @@ export function getMainWindow(): BrowserWindow | null {
 }
 
 export function createSecondaryWindow(opts: {
-  kind: 'settings' | 'print' | 'postcode'
+  kind: 'settings' | 'print'
   query?: Record<string, string>
   width: number
   height: number
   minWidth?: number
   minHeight?: number
-  modal?: boolean
 }): BrowserWindow {
-  const parent = getMainWindow() ?? undefined
   const win = new BrowserWindow({
     ...baseOptions(),
     trafficLightPosition: isMac ? { x: 14, y: 14 } : undefined,
     width: opts.width,
     height: opts.height,
     minWidth: opts.minWidth ?? 800,
-    minHeight: opts.minHeight ?? 560,
-    parent: opts.modal ? parent : undefined,
-    modal: !!opts.modal
+    minHeight: opts.minHeight ?? 560
   })
   hardenWebContents(win)
   win.once('ready-to-show', () => win.show())

@@ -1,5 +1,4 @@
 // [D] 대시보드·현황·상품·처리 내역 IPC 등록
-import { dialog } from 'electron'
 import ExcelJS from 'exceljs'
 import * as XLSX from 'xlsx'
 import fs from 'node:fs'
@@ -10,8 +9,7 @@ import { getSettings } from '../services/config'
 import { computeBadges } from '../services/status'
 import { recordJob } from '../services/jobs'
 import { openPrintPreview } from '../print/printer'
-import { resolveOutputDir } from '../appPaths'
-import { safeFileName } from '@shared/format'
+import { askSavePath, writeOrExplain } from '../saveFile'
 import { stampTokens, todayKst, YMD_RE } from '@shared/format'
 import type { SalesBasis } from '@shared/settings'
 import type { StatsRequest } from '@shared/ipc/analytics'
@@ -84,15 +82,9 @@ export function register(): void {
   handle('analytics:items:export', async (_req, { win }) => {
     const rows = itemsSheetRows(getDb())
     if (!rows.length) throw new UserError('내보낼 상품이 없습니다. 주문을 먼저 수집하세요.')
-    const { dir } = resolveOutputDir(getSettings().export.outputDir)
     const t = stampTokens()
-    const opts = {
-      title: '상품 표시명 내보내기',
-      defaultPath: path.join(dir, safeFileName(`상품표시명_${t.YYMMDD}_${t.HHmm}.xlsx`)),
-      filters: [{ name: 'Excel', extensions: ['xlsx'] }]
-    }
-    const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
-    if (res.canceled || !res.filePath) return { saved: false }
+    const filePath = await askSavePath(win, { title: '상품 표시명 내보내기', fileName: `상품표시명_${t.YYMMDD}_${t.HHmm}`, ext: 'xlsx', filterName: 'Excel' })
+    if (!filePath) return { saved: false }
 
     const wb = new ExcelJS.Workbook()
     wb.creator = APP_NAME
@@ -110,12 +102,8 @@ export function register(): void {
       ws.getRow(1).getCell(idx).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDDF5E6' } }
     }
     ws.autoFilter = { from: { row: 1, column: 2 }, to: { row: 1, column: ITEMS_SHEET_COLUMNS.length } }
-    try {
-      await wb.xlsx.writeFile(res.filePath)
-    } catch (e) {
-      throw new UserError(`파일을 저장하지 못했습니다. 다른 프로그램에서 열려 있는지 확인하세요.\n(${(e as Error).message})`)
-    }
-    return { saved: true, filePath: res.filePath, count: rows.length }
+    await writeOrExplain(filePath, () => wb.xlsx.writeFile(filePath))
+    return { saved: true, filePath, count: rows.length }
   })
   handle('analytics:items:import', ({ filePath }) => {
     if (!filePath || !fs.existsSync(filePath)) throw new UserError('파일을 찾을 수 없습니다.')

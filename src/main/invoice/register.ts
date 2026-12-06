@@ -2,11 +2,11 @@
 import path from 'node:path'
 import { handle, notifyChanged, toast } from '../ipc'
 import { toAppRelative } from '../appPaths'
-import { refreshBadges } from '../services/status'
+import { changedWithBadges } from '../services/status'
 import { log } from '../logger'
 import { bundleAllCandidates, bundlePackages, listPackages, loadReadyOrders, unbundlePackages, updatePackages } from './packages'
 import { deleteTemplate, duplicateTemplate, ensurePresets, listTemplates, resetPreset, saveTemplate } from './templates'
-import { defaultExportPath, exportPackages, selectExportRows, withExportExt } from './exportExcel'
+import { defaultExportPath, exportPackages, selectExportRows } from './exportExcel'
 import { dialog } from 'electron'
 import { getSettings } from '../services/config'
 import {
@@ -22,43 +22,34 @@ import { matchResultFile } from './matching'
 import { dispatchUpload, getRetryJob, saveDispatchReport, saveUpload } from './upload'
 import { changeTracking, getTrackingInfo, listFixQueue, markFixDone } from './tracking'
 
-function changed(...scopes: Parameters<typeof notifyChanged>): void {
-  notifyChanged(...scopes)
-  try {
-    refreshBadges()
-  } catch (e) {
-    log.warn('배지 갱신 실패', (e as Error).message)
-  }
-}
-
 const OUTPUT_FALLBACK_MSG = '설정한 저장 폴더를 찾을 수 없어 앱폴더의 output 폴더에 저장했습니다. 환경설정 > 택배 엑셀 양식에서 저장 폴더를 확인하세요.'
 
 export function register(): void {
   // ── 송장 만들기 ──
   handle('invoice:load', () => {
     const r = loadReadyOrders()
-    if (r.created || r.added || r.removedCanceled || r.dissolved) changed('packages')
+    if (r.created || r.added || r.removedCanceled || r.dissolved) changedWithBadges('packages')
     return r
   })
   handle('invoice:list', (req) => listPackages(!!req?.showAll))
   handle('invoice:bundle', ({ packageNos }) => {
     const r = bundlePackages(packageNos)
-    changed('packages')
+    changedWithBadges('packages')
     return r
   })
   handle('invoice:bundleAll', () => {
     const r = bundleAllCandidates()
-    if (r.merged) changed('packages')
+    if (r.merged) changedWithBadges('packages')
     return r
   })
   handle('invoice:unbundle', ({ packageNos }) => {
     const r = unbundlePackages(packageNos)
-    changed('packages')
+    changedWithBadges('packages')
     return r
   })
   handle('invoice:update', ({ packageNos, patch }) => {
     const r = updatePackages(packageNos, patch)
-    if (r.updated) changed('packages')
+    if (r.updated) changedWithBadges('packages')
     return r
   })
   handle('invoice:export', async ({ packageNos, templateId, saveAs }, { win }) => {
@@ -75,11 +66,11 @@ export function register(): void {
       }
       const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
       if (res.canceled || !res.filePath) return { canceled: true as const }
-      target = withExportExt(res.filePath, def.fileType)
+      target = res.filePath // 확장자는 exportPackages가 양식 형식에 맞춘다
     }
     const r = await exportPackages(packageNos, templateId, target)
     if (r.fellBack) toast('warn', OUTPUT_FALLBACK_MSG)
-    changed('packages', 'jobs')
+    changedWithBadges('packages', 'jobs')
     return r
   })
 
@@ -134,7 +125,7 @@ export function register(): void {
   handle('invoice:match', (req) => matchResultFile(req))
   handle('invoice:saveUpload', ({ filePath, carrier, rows }) => {
     const r = saveUpload({ name: filePath ? path.basename(filePath) : '', stored: filePath ? toAppRelative(filePath) : null }, carrier, rows)
-    changed('packages', 'jobs', ...(r.fixQueued ? (['trackingFix'] as const) : []))
+    changedWithBadges('packages', 'jobs', ...(r.fixQueued ? (['trackingFix'] as const) : []))
     return r
   })
   handle('invoice:retryJob', ({ jobId }) => getRetryJob(Number(jobId)))
@@ -142,7 +133,7 @@ export function register(): void {
     try {
       return await dispatchUpload({ ...req, fileName: req.fileName ? (path.isAbsolute(req.fileName) ? toAppRelative(req.fileName) : req.fileName) : null })
     } finally {
-      changed('packages', 'orders', 'jobs')
+      changedWithBadges('packages', 'orders', 'jobs')
     }
   })
   handle('invoice:saveReport', async (req) => {
@@ -155,13 +146,13 @@ export function register(): void {
   handle('invoice:trackingInfo', (req) => getTrackingInfo(req ?? {}))
   handle('invoice:changeTracking', (req) => {
     const r = changeTracking(req)
-    changed('packages', 'orders', 'jobs', 'trackingFix')
+    changedWithBadges('packages', 'orders', 'jobs', 'trackingFix')
     return r
   })
   handle('invoice:fixList', (req) => listFixQueue(!!req?.includeDone))
   handle('invoice:fixDone', ({ ids, done }) => {
     const r = markFixDone(ids, done)
-    if (r.updated) changed('trackingFix')
+    if (r.updated) changedWithBadges('trackingFix')
     return r
   })
 }

@@ -10,7 +10,6 @@ export function onEvent<E extends AppEventName>(name: E, cb: (payload: AppEvents
 }
 
 export const isMac = window.boks?.platform === 'darwin'
-export const modKey = isMac ? '⌘' : 'Ctrl'
 
 /** 클립보드 복사 */
 export async function copyText(text: string): Promise<void> {

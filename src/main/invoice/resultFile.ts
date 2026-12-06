@@ -6,7 +6,7 @@ import path from 'node:path'
 import { UserError } from '../ipc'
 import { type CarrierKey, CARRIERS, PACKAGE_NO_RE } from '@shared/constants'
 import type { DetectSource, ResultFileColumn } from '@shared/ipc/invoice'
-import { normTitle } from '@shared/format'
+import { colLetter, normTitle } from '@shared/format'
 
 XLSX.set_cptable(cptable)
 
@@ -168,17 +168,6 @@ const NAME_TITLES = ['수하인명', '수하인이름', '수취인명', '수취�
 const NAME_EXCLUDE = /보내는|송하인|발송인|주문자|구매자|전화|휴대|연락|주소|우편/
 const PRINTED_TITLES = ['출력일시', '출력일자', '출력시각', '출력시간', '송장출력일시', '발행일시', '인쇄일시', '접수일시', '등록일시', '출력일']
 const PHONE_TITLE = /전화|휴대|연락|tel|phone|hp|우편|zip/i
-
-export function colLetter(i: number): string {
-  let s = ''
-  let n = i + 1
-  while (n > 0) {
-    const m = (n - 1) % 26
-    s = String.fromCharCode(65 + m) + s
-    n = Math.floor((n - 1) / 26)
-  }
-  return s
-}
 
 /** 제목 행 찾기 — 위 10행 중 제목 낱말이 2개 이상 있는 첫 행. 없으면 -1 */
 export function detectHeaderRow(rows: string[][]): number {

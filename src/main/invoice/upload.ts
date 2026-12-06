@@ -7,6 +7,7 @@ import { getSettings } from '../services/config'
 import { addJobItems, finishJob, startJob } from '../services/jobs'
 import { resolveOutputDir, toAppRelative } from '../appPaths'
 import { UserError } from '../ipc'
+import { writeOrExplain } from '../saveFile'
 import { dispatchGroups, type DispatchGroupInput } from '../naver/actions'
 import { APP_NAME, CARRIERS, carrierLabel, type CarrierKey } from '@shared/constants'
 import { fmtDateTime, josa, stampTokens } from '@shared/format'
@@ -234,7 +235,7 @@ export async function saveDispatchReport(req: DispatchReportRequest): Promise<{ 
   const { dir, fellBack } = resolveOutputDir(getSettings().export.outputDir)
   const t = stampTokens(new Date(req.view.processedAt))
   const abs = uniquePath(dir, `발송결과_${t.YYMMDD}_${t.HHmm}`, 'xlsx')
-  await writeReportXlsx(req, abs)
+  await writeOrExplain(abs, () => writeReportXlsx(req, abs))
   if (!fs.existsSync(abs)) throw new UserError('리포트 파일을 저장하지 못했습니다.')
   return { file: toAppRelative(abs), fileName: path.basename(abs), fellBack }
 }
