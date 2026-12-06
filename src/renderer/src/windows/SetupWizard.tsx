@@ -1,9 +1,8 @@
 // 초기 설정 마법사 (10장) — 스토어 연결 → 발송 기본값 → 택배 엑셀 양식
 import { useEffect, useState } from 'react'
-import { ArrowLeft, ArrowRight, Check, ExternalLink, FileSpreadsheet, Store, Truck } from 'lucide-react'
-import { CARRIERS, SELLER_CENTER_URLS } from '@shared/constants'
+import { ArrowLeft, ArrowRight, Check, FileSpreadsheet, Store, Truck } from 'lucide-react'
+import { CARRIERS } from '@shared/constants'
 import type { Settings } from '@shared/settings'
-import { api } from '@/lib/api'
 import { useApp } from '@/lib/app-context'
 import { useIpc } from '@/hooks/useIpc'
 import { AppLogo } from '@/components/AppLogo'
@@ -30,7 +29,6 @@ function WizardBody({ onDone }: { onDone: () => void }) {
   const { settings, updateSettings } = useApp()
   const [step, setStep] = useState(0)
   const [tested, setTested] = useState<TestResult | null>(null)
-  const [showGuide, setShowGuide] = useState(false)
   const [draft, setDraft] = useState<Settings['shipping'] | null>(settings?.shipping ?? null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -122,21 +120,12 @@ function WizardBody({ onDone }: { onDone: () => void }) {
                 커머스API센터에서 발급한 <b>애플리케이션 ID</b>와 <b>시크릿</b>을 입력하세요. 시크릿은 이 PC의 운영체제 암호화 기능으로 저장합니다.
               </p>
               <StoreConnectForm compact onTested={setTested} />
-              <div className="wz-guide-toggle">
-                <button className="btn ghost sm" onClick={() => setShowGuide((v) => !v)}>
-                  {showGuide ? '발급 방법 접기' : '아직 키가 없나요? 발급 방법 보기'}
-                </button>
-                <button className="btn ghost sm" onClick={() => void api('app:openExternal', SELLER_CENTER_URLS.apiCenter)}>
-                  <ExternalLink size={13} /> 커머스API센터
-                </button>
-              </div>
-              {showGuide && (
-                <Group>
-                  <div className="st-pad">
-                    <ApiGuide />
-                  </div>
-                </Group>
-              )}
+              {/* 환경설정 > 스토어 연결과 같은 안내 (항상 표시) */}
+              <Group title="발급 방법 안내">
+                <div className="st-pad">
+                  <ApiGuide />
+                </div>
+              </Group>
             </div>
           )}
 
