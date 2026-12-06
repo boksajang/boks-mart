@@ -422,6 +422,8 @@ export async function startMockServer(options = {}) {
     clientId: options.clientId ?? MOCK_CLIENT_ID,
     clientSecret: options.clientSecret ?? MOCK_CLIENT_SECRET,
     rateLimit: options.rateLimit ?? false,
+    rateBucket: options.rateBucket,
+    rateHeaders: options.rateHeaders ?? true,
     allowTrackingReuse: options.allowTrackingReuse ?? false,
     changeListLimit: options.changeListLimit ?? 300,
     pageLimit: options.pageLimit ?? 300,
@@ -433,7 +435,20 @@ export async function startMockServer(options = {}) {
   const tokens = new Map() // token → expiresAt
   const failNext = [] // { match, mode, count }
   let reqCount = 0
-  const stats = { requests: 0, byPath: {} }
+  const stats = { requests: 0, byPath: {}, rateLimited: 0 }
+  // rateBucket: { rate, burst } — 실제 네이버처럼 API(메서드+경로)별 Token bucket 한도
+  const buckets = new Map()
+  function takeToken(key) {
+    const { rate, burst } = opts.rateBucket
+    const now = Date.now()
+    const b = buckets.get(key) ?? { tokens: burst, at: now }
+    b.tokens = Math.min(burst, b.tokens + ((now - b.at) * rate) / 1000)
+    b.at = now
+    const ok = b.tokens >= 1
+    if (ok) b.tokens -= 1
+    buckets.set(key, b)
+    return { ok, remaining: Math.floor(b.tokens) }
+  }
 
   const log = (...a) => {
     if (!opts.quiet) console.log('[mock-naver]', ...a)
@@ -441,11 +456,18 @@ export async function startMockServer(options = {}) {
 
   function send(res, status, body, extraHeaders = {}) {
     const json = JSON.stringify(body)
+    // rateHeaders: false → 요청량 헤더 없이 응답 (헤더를 안 주는 경우 대비 검증용)
+    const rateHeaders =
+      opts.rateHeaders === false
+        ? {}
+        : {
+            'GNCP-GW-RateLimit-Replenish-Rate': String(opts.rateBucket?.rate ?? 10),
+            'GNCP-GW-RateLimit-Burst-Capacity': String(opts.rateBucket?.burst ?? 20),
+            'GNCP-GW-RateLimit-Remaining': String(res.boksRemaining ?? Math.max(0, 19 - (reqCount % 20)))
+          }
     res.writeHead(status, {
       'Content-Type': 'application/json; charset=utf-8',
-      'GNCP-GW-RateLimit-Replenish-Rate': '10',
-      'GNCP-GW-RateLimit-Burst-Capacity': '20',
-      'GNCP-GW-RateLimit-Remaining': String(Math.max(0, 19 - (reqCount % 20))),
+      ...rateHeaders,
       'gncp-gw-trace-id': crypto.randomBytes(8).toString('hex'),
       ...extraHeaders
     })
@@ -910,6 +932,14 @@ export async function startMockServer(options = {}) {
 
       if (req.method === 'POST' && path === '/v1/oauth2/token') return await handleToken(req, res)
       if (!path.startsWith('/v1/pay-order/seller/')) return err(res, 404, 'NOT_FOUND', `지원하지 않는 경로: ${path}`)
+      if (opts.rateBucket) {
+        const t = takeToken(`${req.method} ${path}`)
+        res.boksRemaining = t.remaining
+        if (!t.ok) {
+          stats.rateLimited++
+          return send(res, 429, { code: 'GW.RATE_LIMIT', message: '요청량이 많아 처리할 수 없습니다.', timestamp: kstIso(Date.now()) })
+        }
+      }
       if (opts.rateLimit && reqCount % 4 === 0) {
         return send(res, 429, { code: 'GW.RATE_LIMIT', message: '요청량이 많아 처리할 수 없습니다.', timestamp: kstIso(Date.now()) }, { 'GNCP-GW-RateLimit-Remaining': '0' })
       }
@@ -959,6 +989,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     port: Number(env.MOCK_PORT) || 18080,
     host: env.MOCK_HOST || '127.0.0.1',
     rateLimit: env.MOCK_RATE_LIMIT === '1',
+    // 예) MOCK_RATE_BUCKET=2,4 → API별 초당 2건, 버스트 4건
+    rateBucket: env.MOCK_RATE_BUCKET ? { rate: Number(env.MOCK_RATE_BUCKET.split(',')[0]), burst: Number(env.MOCK_RATE_BUCKET.split(',')[1] ?? 0) || Number(env.MOCK_RATE_BUCKET.split(',')[0]) * 2 } : undefined,
     allowTrackingReuse: env.MOCK_ALLOW_TRACKING_REUSE === '1',
     changeListLimit: Number(env.MOCK_PAGE_LIMIT) || 300,
     pageLimit: Number(env.MOCK_PAGE_LIMIT) || 300,

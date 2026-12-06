@@ -28,6 +28,10 @@ export interface MockServerOptions {
   clientId?: string
   clientSecret?: string
   rateLimit?: boolean
+  /** API(메서드+경로)별 Token bucket 한도 — 초당 보충 수, 버스트 */
+  rateBucket?: { rate: number; burst: number }
+  /** false면 요청량 헤더(GNCP-GW-RateLimit-*)를 보내지 않음 */
+  rateHeaders?: boolean
   allowTrackingReuse?: boolean
   changeListLimit?: number
   pageLimit?: number
@@ -40,7 +44,7 @@ export interface MockServer {
   port: number
   baseUrl: string
   readonly state: MockState
-  stats: { requests: number; byPath: Record<string, number> }
+  stats: { requests: number; byPath: Record<string, number>; rateLimited: number }
   close(): Promise<void>
 }
 

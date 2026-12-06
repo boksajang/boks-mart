@@ -31,6 +31,7 @@ BOKS_NAVER_BASE=http://127.0.0.1:18080/external npm run dev
 | `MOCK_PORT` | `18080` | 포트 |
 | `MOCK_HOST` | `127.0.0.1` | 바인드 주소 |
 | `MOCK_RATE_LIMIT` | – | `1`이면 4번째 호출마다 429 `GW.RATE_LIMIT` |
+| `MOCK_RATE_BUCKET` | – | `초당,버스트` (예: `2,4`) — 실제처럼 API별 Token bucket 한도, 넘으면 429 |
 | `MOCK_ALLOW_TRACKING_REUSE` | – | `1`이면 다른 주문번호에 같은 송장번호 허용(기본은 104121 오류) |
 | `MOCK_PAGE_LIMIT` | `300` | 변경 목록·조건형 조회 한 페이지 건수(페이지 넘김 확인용으로 작게) |
 | `MOCK_QUIET` | – | `1`이면 요청 로그 숨김 |

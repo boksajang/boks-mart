@@ -21,12 +21,23 @@ export function setClientDelayScaleForTests(scale: number): void {
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, Math.max(0, ms * delayScale)))
 
-// ── 속도 조절 (Token bucket 헤더 기준, 수치 고정 없음) ─────────────
+// ── 속도 조절 ──────────────────────────────────────────────
+// 네이버는 API별·애플리케이션별 Token bucket으로 제한한다(초당 보충 수 = Replenish-Rate).
+// 같은 API는 '1초 / 보충 수' 간격으로 차례로 보내 몰아 보내지 않는다. 동시에 부르면 예약 순서대로 밀린다.
+// 헤더가 없거나 그래도 429가 나면 그 API의 간격을 넓혀(최대 MAX_LEARNED_GAP_MS) 앱이 켜져 있는 동안 유지한다.
 interface PaceState {
-  remaining: number | null
+  /** 초당 보충 수 (헤더) */
   rate: number | null
+  /** 남은 요청 수와 받은 시각 (헤더) */
+  remaining: number | null
   at: number
+  /** 429를 겪고 넓힌 최소 간격(ms) */
+  learnedGap: number
+  /** 다음 요청을 보낼 수 있는 가장 이른 시각 */
+  next: number
 }
+const MIN_LEARNED_GAP_MS = 500
+const MAX_LEARNED_GAP_MS = 2000
 const pace = new Map<string, PaceState>()
 
 /** 경로의 숫자 세그먼트를 묶어 API 단위 키로 (예: /product-orders/123/delay → /product-orders/:id/delay) */
@@ -34,23 +45,54 @@ function paceKey(method: string, path: string): string {
   return `${method} ${path.split('?')[0].replace(/\/\d+(?=\/|$)/g, '/:id')}`
 }
 
+function paceOf(key: string): PaceState {
+  let st = pace.get(key)
+  if (!st) pace.set(key, (st = { rate: null, remaining: null, at: 0, learnedGap: 0, next: 0 }))
+  return st
+}
+
+const gapOf = (st: PaceState): number => Math.max(st.rate && st.rate > 0 ? Math.ceil(1000 / st.rate) : 0, st.learnedGap)
+
+/** 요청 자리 예약 후 그 시각까지 대기 */
 async function waitForSlot(key: string): Promise<void> {
-  const st = pace.get(key)
-  if (!st || st.remaining === null) return
-  if (st.remaining > 0) return
-  // 남은 요청 수가 없으면 다음 보충 시점까지 대기 (초당 보충 기준)
-  const interval = st.rate && st.rate > 0 ? Math.ceil(1000 / st.rate) : 1000
-  const wait = st.at + interval - Date.now()
-  if (wait > 0) await sleep(wait)
+  const st = paceOf(key)
+  const now = Date.now()
+  let at = Math.max(now, st.next)
+  // 남은 요청 수가 없으면 다음 보충 시점 이후로
+  if (st.remaining !== null && st.remaining <= 0) at = Math.max(at, st.at + (gapOf(st) || 1000))
+  st.next = at + gapOf(st)
+  if (at > now) await sleep(at - now)
+}
+
+function headerNum(headers: Headers, name: string): number | null {
+  const v = headers.get(name)
+  return v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null
 }
 
 function recordPace(key: string, headers: Headers): void {
-  const rem = headers.get('GNCP-GW-RateLimit-Remaining')
-  const rate = headers.get('GNCP-GW-RateLimit-Replenish-Rate')
-  if (rem === null && rate === null) return
-  const remaining = rem !== null && rem !== '' && Number.isFinite(Number(rem)) ? Number(rem) : null
-  const r = rate !== null && rate !== '' && Number.isFinite(Number(rate)) ? Number(rate) : null
-  pace.set(key, { remaining, rate: r, at: Date.now() })
+  const remaining = headerNum(headers, 'GNCP-GW-RateLimit-Remaining')
+  const rate = headerNum(headers, 'GNCP-GW-RateLimit-Replenish-Rate')
+  if (remaining === null && rate === null) return
+  const st = paceOf(key)
+  if (rate !== null && rate !== st.rate) {
+    log.info(`커머스API 요청량 기준 ${key}: 초당 ${rate}건 (버스트 ${headerNum(headers, 'GNCP-GW-RateLimit-Burst-Capacity') ?? '-'}건)`)
+  }
+  st.remaining = remaining
+  if (rate !== null) st.rate = rate
+  st.at = Date.now()
+}
+
+/** 429 — 이 API 간격을 넓히고, 재시도 대기만큼 다음 자리를 미룬다. 넓힌 간격(ms)을 돌려준다 */
+function backOff(key: string, delayMs: number): number {
+  const st = paceOf(key)
+  st.learnedGap = Math.min(MAX_LEARNED_GAP_MS, Math.max(MIN_LEARNED_GAP_MS, gapOf(st) * 2))
+  st.next = Math.max(st.next, Date.now() + delayMs)
+  return st.learnedGap
+}
+
+/** 단위 테스트용 — API별 속도 조절 상태 */
+export function paceStateForTests(method: string, path: string): Readonly<PaceState> | undefined {
+  return pace.get(paceKey(method, path))
 }
 
 function buildUrl(path: string, query?: RequestOptions['query']): string {
@@ -149,8 +191,8 @@ export async function naverRequest<T>(method: 'GET' | 'POST', path: string, opts
     }
     if (res.status === 429 && rateRetries < RATE_RETRY_DELAYS_MS.length) {
       const delay = RATE_RETRY_DELAYS_MS[rateRetries++]
-      log.warn(`커머스API 호출 한도 초과(${body.code ?? 429}) — ${delay / 1000}초 후 재시도 ${rateRetries}/${RATE_RETRY_DELAYS_MS.length}`, path)
-      await sleep(delay)
+      const gap = backOff(key, delay)
+      log.warn(`커머스API 호출 한도 초과(${body.code ?? 429}) — ${delay / 1000}초 후 재시도 ${rateRetries}/${RATE_RETRY_DELAYS_MS.length}, 이후 ${gap / 1000}초 간격`, path)
       continue
     }
     if (res.status === 401) {
