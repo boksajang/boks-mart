@@ -1,4 +1,4 @@
-// IPC 계약 — 송장 만들기·송장 올리기·택배 엑셀 양식·포장 확인표·송장 수정 대기
+// IPC 계약 — 송장 만들기·송장정보 등록·택배 엑셀 양식·송장 수정 대기
 // 채널 이름은 'invoice:동작' 형식. 요청은 인자 1개(객체), 응답은 직렬화 가능한 값.
 import type { CarrierKey } from '../constants'
 import type { FareType, MultiBoxRule } from '../settings'
@@ -65,7 +65,7 @@ export interface PackageRow {
   lines: PackageLine[]
   /** 표 표시용 (3줄 초과 시 '외 n건') */
   contentsText: string
-  /** 전체 내용물 (엑셀 내용물 상세·포장 확인표) */
+  /** 전체 내용물 (엑셀 내용물 상세) */
   contentsFull: string[]
   totalQty: number
   labelName: string
@@ -144,8 +144,8 @@ export type TemplateField =
   | 'fixed'
 
 export const TEMPLATE_FIELDS: { field: TemplateField; label: string; hint?: string }[] = [
-  { field: 'key', label: '고유번호', hint: '포장번호 또는 상품주문번호 목록(고유번호 방식)' },
-  { field: 'orderIds', label: '주문번호', hint: '묶인 주문번호, 쉼표 구분' },
+  { field: 'key', label: '고유번호', hint: '포장번호 또는 맨 위 상품주문번호 1개(고유번호 방식)' },
+  { field: 'orderIds', label: '주문번호', hint: '여러 주문이 묶이면 맨 위 주문번호 1개' },
   { field: 'receiverName', label: '수하인명' },
   { field: 'receiverTel', label: '수하인전화', hint: '연락처2, 없으면 휴대폰' },
   { field: 'receiverMobile', label: '수하인휴대폰', hint: '연락처1' },
@@ -206,32 +206,7 @@ export interface ExportResult {
   jobId: number
 }
 
-// ── 양식 파일 내보내기·가져오기 ────────────────────────────
-
-/** 양식 파일(.json) 형식 표시 */
-export const EXPORT_TEMPLATE_FILE_FORMAT = 'boks-mart/export-templates'
-export const RESULT_TEMPLATE_FILE_FORMAT = 'boks-mart/result-templates'
-
-export interface TemplateImportSkip {
-  /** 파일 안 순서 (1부터) */
-  index: number
-  name: string
-  reason: string
-}
-
-export interface TemplateFileExportResult {
-  saved: boolean
-  file?: string
-  count: number
-}
-
-export interface TemplateFileImportResult<T> {
-  canceled: boolean
-  imported: T[]
-  skipped: TemplateImportSkip[]
-}
-
-// ── 샘플 파일에서 열 가져오기 (택배 엑셀 양식) ──────────────
+// ── 엑셀로 양식 등록 (택배 엑셀 양식) ──────────────────────
 
 export interface SampleColumn extends ExportTemplateColumn {
   /** 열 제목·값으로 항목을 추정했는지 (false = 모르는 열 → 고정값 '') */
@@ -244,17 +219,21 @@ export interface SampleTemplateResult {
   fileName: string
   sheetName: string
   fileType: ExportFileType
-  /** 첫 행이 열 제목인지 */
+  /** 열 제목 행이 있는지 */
   headerRow: boolean
-  /** 제목 행 위에 건너뛴 행 수 */
-  skippedTopRows: number
+  /** 열 제목으로 쓴 행 (topRows 안 위치, 0부터). 없으면 -1 */
+  headerIndex: number
+  /** 파일 위쪽 행 (제목 행 고르기용, 최대 TOP_ROWS행) */
+  topRows: string[][]
+  /** 파일 이름으로 추정한 택배사 */
+  carrierGuess: CarrierKey | null
   columns: SampleColumn[]
   guessedCount: number
   /** 샘플 데이터 행 수 (제목 제외) */
   dataRowCount: number
 }
 
-// ── 결과 파일 양식 (송장 올리기) ───────────────────────────
+// ── 결과 파일 양식 (송장정보 등록) ───────────────────────────
 
 /** 결과 파일 양식 — 1:1 매칭에 필요한 열만. 열 지정은 열 제목 또는 '#열번호'(1부터) */
 export interface ResultTemplate {
@@ -265,6 +244,8 @@ export interface ResultTemplate {
   trackingCol: string
   /** 수취인 이름 열 (선택, 대조용) */
   nameCol: string | null
+  /** 열 제목 행 (0부터, 직접 고른 경우). null = 자동 감지, -1 = 제목 행 없음 */
+  headerRow: number | null
   /** 택배사 기본 양식 (택배사마다 1개) */
   isDefault: boolean
   sortOrder: number
@@ -279,11 +260,12 @@ export interface ResultTemplateInput {
   keyCol: string
   trackingCol: string
   nameCol?: string | null
+  headerRow?: number | null
   /** true면 이 택배사 기본 양식으로 지정 */
   isDefault?: boolean
 }
 
-// ── 송장 올리기 (6장, 6-1) ────────────────────────────────
+// ── 송장정보 등록 (6장, 6-1) ────────────────────────────────
 
 export interface ResultFileColumn {
   index: number
@@ -306,6 +288,12 @@ export interface ResultFileInfo {
   columns: ResultFileColumn[]
   /** 제목 행 + 위 5행 */
   preview: string[][]
+  /** 파일 위쪽 행 (제목 행 고르기용, 최대 TOP_ROWS행) */
+  topRows: string[][]
+  /** 열 제목 행을 직접 정했는지 (요청 또는 양식) */
+  headerForced: boolean
+  /** 파일 이름으로 추정한 택배사 */
+  carrierGuess: CarrierKey | null
   dataRowCount: number
   detected: { trackingCol: number | null; keyCol: number | null; printedAtCol: number | null; nameCol: number | null }
   /** 감지 근거 (양식 / 열 제목 / 값 패턴) */
@@ -324,7 +312,12 @@ export interface ReadResultRequest {
   carrier: CarrierKey
   /** 생략 = 택배사 기본 양식 → 열 제목이 맞는 양식 자동 선택 → 자동 감지 / null = 자동 감지만 / 번호 = 그 양식 */
   templateId?: number | null
+  /** 열 제목 행 직접 지정 (0부터, -1 = 없음). 생략하면 양식 값 → 자동 감지 */
+  headerRow?: number | null
 }
+
+/** 제목 행 고르기에 보여 줄 위쪽 행 수 */
+export const TOP_ROWS = 12
 
 export type MatchVerdict = 'ok' | 'multi' | 'reprint' | 'unmatched' | 'cancel' | 'dispatched' | 'change' | 'invalid' | 'notOrder'
 
@@ -529,7 +522,6 @@ export interface InvoiceApi {
   'invoice:update': (req: { packageNos: string[]; patch: PackagePatch }) => { updated: number; reexportMarked: number }
   /** saveAs: 이번만 저장 위치 묻기 (설정의 '매번 묻기'와 같은 동작). 취소하면 canceled */
   'invoice:export': (req: { packageNos: string[]; templateId?: number | null; saveAs?: boolean }) => ExportResult | { canceled: true }
-  'invoice:printPacking': (req: { packageNos: string[] }) => { opened: boolean; count: number; excludedCancel: number }
 
   // 양식
   'invoice:templates': () => ExportTemplate[]
@@ -538,12 +530,8 @@ export interface InvoiceApi {
   'invoice:templateDelete': (req: { id: number }) => void
   'invoice:templateReset': (req: { id: number }) => ExportTemplate
 
-  /** 새 양식 만들기·샘플 열 가져오기·양식 파일 */
-  'invoice:templateFromSample': (req: { path: string }) => SampleTemplateResult
-  /** 양식 파일(.json) 저장 — 저장 위치는 main에서 묻는다 */
-  'invoice:templateExportFile': (req: { ids: number[] }) => TemplateFileExportResult
-  /** 양식 파일 가져오기 — path가 없으면 파일 선택 창을 연다 */
-  'invoice:templateImportFile': (req: { path?: string }) => TemplateFileImportResult<ExportTemplate>
+  /** 엑셀로 양식 등록·샘플 열 가져오기 — headerRow: 열 제목 행 직접 지정 (0부터, -1 = 없음) */
+  'invoice:templateFromSample': (req: { path: string; headerRow?: number | null }) => SampleTemplateResult
 
   // 결과 파일 양식
   'invoice:resultTemplates': (req?: { carrier?: CarrierKey | null }) => ResultTemplate[]
@@ -552,10 +540,8 @@ export interface InvoiceApi {
   'invoice:resultTemplateDelete': (req: { id: number }) => void
   /** isDefault 생략 = true (기본 지정), false = 기본 해제 */
   'invoice:resultTemplateSetDefault': (req: { id: number; isDefault?: boolean }) => ResultTemplate
-  'invoice:resultTemplateExportFile': (req: { ids: number[] }) => TemplateFileExportResult
-  'invoice:resultTemplateImportFile': (req: { path?: string }) => TemplateFileImportResult<ResultTemplate>
 
-  // 송장 올리기
+  // 송장정보 등록
   'invoice:readResult': (req: ReadResultRequest) => ResultFileInfo
   'invoice:match': (req: MatchRequest) => MatchResult
   'invoice:saveUpload': (req: { filePath: string; carrier: CarrierKey; rows: UploadSaveRow[] }) => UploadSaveResult

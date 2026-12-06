@@ -5,6 +5,7 @@ import { carrierFromNaverCode, carrierLabel, DISPATCH_BLOCK_CLAIM_STATUS, type O
 import { addBusinessDays, addDays, fmtDate, todayKst } from '@shared/format'
 import type {
   AddressChangeEntry,
+  LastDispatchInfo,
   OrderActionKind,
   OrderDetailRes,
   OrderHistoryEntry,
@@ -335,11 +336,57 @@ function countWhere(where: string, params: unknown[] = []): number {
   return (getDb().prepare(`SELECT COUNT(*) n FROM v_orders v WHERE ${where}`).get(...params) as { n: number }).n
 }
 
+/**
+ * 마지막 발송처리 묶음 — 성공 건이 있는 가장 최근 발송처리 작업의 처음 작업과 그 재시도들.
+ * (처리 내역에서 실패 건을 다시 보낸 작업은 retry_of로 처음 작업에 이어진다)
+ */
+export function lastDispatchBatch(): (LastDispatchInfo & { jobIds: number[] }) | null {
+  const db = getDb()
+  const latest = db
+    .prepare(`SELECT job_id, retry_of FROM jobs WHERE type = 'DISPATCH' AND success > 0 ORDER BY job_id DESC LIMIT 1`)
+    .get() as { job_id: number; retry_of: number | null } | undefined
+  if (!latest) return null
+  // 처음 작업까지 거슬러 올라감 (순환 방지)
+  const parent = db.prepare(`SELECT job_id, retry_of FROM jobs WHERE job_id = ?`)
+  let root = latest
+  for (let i = 0; i < 50 && root.retry_of; i++) {
+    const p = parent.get(root.retry_of) as typeof latest | undefined
+    if (!p) break
+    root = p
+  }
+  const jobIds = (
+    db
+      .prepare(
+        `WITH RECURSIVE b(id) AS (SELECT ? UNION SELECT j.job_id FROM jobs j JOIN b ON j.retry_of = b.id WHERE j.type = 'DISPATCH')
+         SELECT id FROM b ORDER BY id`
+      )
+      .all(root.job_id) as { id: number }[]
+  ).map((r) => r.id)
+  const at = (db.prepare(`SELECT started_at FROM jobs WHERE job_id = ?`).get(root.job_id) as { started_at: string }).started_at
+  const count = (
+    db
+      .prepare(`SELECT COUNT(DISTINCT product_order_id) n FROM job_items WHERE result = 'success' AND product_order_id IS NOT NULL AND job_id IN ${inList(jobIds)}`)
+      .get(...jobIds) as { n: number }
+  ).n
+  return { jobId: root.job_id, at, count, jobIds }
+}
+
 export function listOrders(req: OrdersListReq): OrdersListRes {
   const tab: OrdersTab = TAB_WHERE[req.tab] ? req.tab : 'all'
-  // 발송완료 탭은 기간을 따로 주지 않으면 최근 30일 (null은 '전체 기간'으로 명시한 것)
+  const batch = tab === 'shipped' ? lastDispatchBatch() : null
+  const lastOnly = tab === 'shipped' && !!req.lastDispatch
+  // 발송완료 탭은 기간을 따로 주지 않으면 최근 30일 (null은 '전체 기간'으로 명시한 것). 최종 발송건만 볼 때는 기간 무시
   const shippedDefault = tab === 'shipped' && req.from === undefined && req.to === undefined
-  const w = buildWhere({ ...req, tab, ...(shippedDefault ? { from: addDays(todayKst(), -29), to: null } : {}) })
+  const w = buildWhere({ ...req, tab, ...(lastOnly ? { from: null, to: null } : shippedDefault ? { from: addDays(todayKst(), -29), to: null } : {}) })
+  if (lastOnly) {
+    const ids = batch?.jobIds ?? []
+    w.sql.push(
+      ids.length
+        ? `v.product_order_id IN (SELECT product_order_id FROM job_items WHERE result = 'success' AND job_id IN ${inList(ids)})`
+        : `0 = 1`
+    )
+    w.params.push(...ids)
+  }
   const allowed = TAB_STATUSES[tab]
   const statusCounts: OrdersListRes['statusCounts'] = {}
   if (allowed) {
@@ -364,7 +411,7 @@ export function listOrders(req: OrdersListReq): OrdersListRes {
     shipped: tab === 'shipped' ? rows.length : 0,
     all: tab === 'all' ? rows.length : 0
   }
-  return { tab, rows, counts, statusCounts }
+  return { tab, rows, counts, statusCounts, ...(tab === 'shipped' ? { lastDispatch: batch ? { jobId: batch.jobId, at: batch.at, count: batch.count } : null } : {}) }
 }
 
 export function getRowsByIds(ids: string[]): OrderRow[] {

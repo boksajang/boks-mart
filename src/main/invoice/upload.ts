@@ -1,4 +1,4 @@
-// 송장 올리기 저장·발송처리·발송 결과 리포트 (6장, 11-4)
+// 송장정보 등록 저장·발송처리·발송 결과 리포트 (6장, 11-4)
 import ExcelJS from 'exceljs'
 import fs from 'node:fs'
 import path from 'node:path'

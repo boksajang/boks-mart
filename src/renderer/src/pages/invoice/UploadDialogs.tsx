@@ -1,4 +1,4 @@
-// 송장 올리기 대화상자 — 재출력 의심 번호 고르기 · 매칭 실패 포장 직접 연결 · 송장번호 직접 입력
+// 송장정보 등록 대화상자 — 재출력 의심 번호 고르기 · 매칭 실패 포장 직접 연결 · 송장번호 직접 입력
 import { useEffect, useMemo, useState } from 'react'
 import { Modal } from '@/components/Modal'
 import { SearchInput } from '@/components/Inputs'

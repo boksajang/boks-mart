@@ -4,6 +4,7 @@ import { refreshBadges } from '../services/status'
 import { listOrders, orderDetail, prepareAction, productOptions } from './query'
 import { changeAddress, getAddressInfo, markAddressSynced, resolveAddressConflict } from './address'
 import { printPicking } from './picking'
+import { printOrderSheets } from '../invoice/orderSheet'
 import type { OrderActionKind } from '@shared/ipc/orders'
 
 const ACTIONS: OrderActionKind[] = ['confirm', 'delay', 'cancelApprove']
@@ -44,6 +45,7 @@ export function register(): void {
     return { resolved }
   })
   handle('orders:printPicking', (req) => printPicking(idsOf(req.productOrderIds)))
+  handle('orders:printOrderSheet', (req) => printOrderSheets(idsOf(req.productOrderIds)))
 }
 
 /** 앱 준비 후 백그라운드 작업 — 주문 도메인은 없음 */

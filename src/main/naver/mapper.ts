@@ -9,6 +9,7 @@ import { addressFieldsHash, bundleAddressHash } from '../services/addressHash'
 import type { AddressFields } from '@shared/ipc/orders'
 import { actualFee, estimateFee } from './fees'
 import { getSettings } from '../services/config'
+import { assertNaverReadAllowed } from '../services/testMode'
 import type { ChangeInfo, NaverClaimContent, NaverDetail, NaverProductOrder } from './types'
 
 // ── 공용 도우미 ────────────────────────────────────────────
@@ -267,6 +268,8 @@ ${PO_COLUMNS.filter((c) => c !== 'product_order_id' && c !== 'first_seen_at')
 
 /** 상세 목록을 DB에 반영 (한 트랜잭션) */
 export function upsertDetails(details: NaverDetail[], opts: UpsertOptions = {}): UpsertSummary {
+  // 테스트 모드 최종 안전장치: 네이버 값으로 앱 DB를 덮어쓰지 않는다 (시험한 상태·테스트용 정보 보호)
+  assertNaverReadAllowed('네이버 주문 정보 반영')
   const summary: UpsertSummary = {
     processed: 0,
     inserted: 0,

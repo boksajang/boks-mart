@@ -431,6 +431,14 @@ UPDATE product_orders SET
   delivery_attribute_type = NULLIF(json_extract(raw_json, '$.productOrder.deliveryAttributeType'), '')
 WHERE raw_json IS NOT NULL AND json_valid(raw_json);
 `
+  },
+  {
+    // 결과 파일 양식의 열 제목 행 — 엑셀로 등록할 때 고른 행 (0부터, 두 줄 제목은 합친 뒤 기준).
+    // NULL = 자동 감지, -1 = 제목 행 없음
+    version: 5,
+    sql: /* sql */ `
+ALTER TABLE result_templates ADD COLUMN header_row INTEGER;
+`
   }
 ]
 

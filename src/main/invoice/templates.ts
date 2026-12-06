@@ -4,8 +4,8 @@ import { getSettings, updateSettings } from '../services/config'
 import { notifyChanged, UserError } from '../ipc'
 import { CARRIER_KEYS, type CarrierKey } from '@shared/constants'
 import type { FareType } from '@shared/settings'
-import { TEMPLATE_FIELDS, type ExportFileType, type ExportTemplate, type ExportTemplateColumn, type ExportTemplateInput, type KeyMode, type TemplateField, type TemplateImportSkip } from '@shared/ipc/invoice'
-import { copyName, str, uniqueImportName } from './templateFile'
+import { TEMPLATE_FIELDS, type ExportFileType, type ExportTemplate, type ExportTemplateColumn, type ExportTemplateInput, type KeyMode, type TemplateField } from '@shared/ipc/invoice'
+import { copyName } from './templateNames'
 import { charLen } from '@shared/format'
 
 const IDENTITY_FARE_MAP: Record<FareType, string> = { 신용: '신용', 선불: '선불', 착불: '착불' }
@@ -311,68 +311,4 @@ export function resetPreset(id: number): ExportTemplate {
     .prepare(`UPDATE export_templates SET name = ?, file_type = 'xlsx', header_row = 1, key_mode = 'package', key_separator = ',', columns = ?, fare_type_map = ? WHERE id = ?`)
     .run(p.name, JSON.stringify(p.columns), JSON.stringify(p.fareTypeMap ?? IDENTITY_FARE_MAP), id)
   return getTemplate(id)
-}
-
-// ── 양식 파일 내보내기·가져오기 ──────────────────────────
-
-/** 파일에 넣을 항목 (id·프리셋 여부·순서 제외) */
-export function exportTemplatesForFile(ids: number[]): Omit<ExportTemplate, 'id' | 'isPreset' | 'needsSampleCheck' | 'sortOrder'>[] {
-  const want = new Set(ids)
-  const list = listTemplates().filter((t) => want.has(t.id))
-  if (!list.length) throw new UserError('내보낼 택배 엑셀 양식을 골라 주세요.')
-  return list.map((t) => ({ name: t.name, carrier: t.carrier, fileType: t.fileType, headerRow: t.headerRow, keyMode: t.keyMode, keySeparator: t.keySeparator, columns: t.columns, fareTypeMap: t.fareTypeMap }))
-}
-
-/** 파일 항목 하나 → 저장 입력 (잘못되면 UserError) */
-export function cleanImportedTemplate(raw: unknown): ExportTemplateInput {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new UserError('양식 항목 형식이 올바르지 않습니다.')
-  const o = raw as Record<string, unknown>
-  const name = str(o.name).normalize('NFC').trim()
-  if (!name) throw new UserError('양식 이름이 없습니다.')
-  if (charLen(name) > 40) throw new UserError('양식 이름은 40자까지 쓸 수 있습니다.')
-  const carrier = str(o.carrier)
-  if (!(CARRIER_KEYS as string[]).includes(carrier)) throw new UserError(`택배사(${carrier || '빈 값'})가 올바르지 않습니다.`)
-  const fileType = str(o.fileType) || 'xlsx'
-  if (!['xlsx', 'xls', 'csv'].includes(fileType)) throw new UserError(`파일 형식(${fileType})이 올바르지 않습니다.`)
-  const keyMode = str(o.keyMode) || 'package'
-  if (keyMode !== 'package' && keyMode !== 'productOrders') throw new UserError(`고유번호 방식(${keyMode})이 올바르지 않습니다.`)
-  if (!Array.isArray(o.columns) || !o.columns.length) throw new UserError('열이 없습니다.')
-  if (o.columns.length > 100) throw new UserError('열이 100개를 넘습니다.')
-  const columns: ExportTemplateColumn[] = o.columns.map((c, i) => {
-    if (!c || typeof c !== 'object') throw new UserError(`${i + 1}번 열 형식이 올바르지 않습니다.`)
-    const col = c as Record<string, unknown>
-    const field = str(col.field) as TemplateField
-    if (!FIELD_SET.has(field)) throw new UserError(`${i + 1}번 열의 항목(${str(col.field) || '빈 값'})을 알 수 없습니다.`)
-    const title = str(col.title).slice(0, 100)
-    return field === 'fixed' ? { title, field, fixed: str(col.fixed).slice(0, 200) } : { title, field }
-  })
-  const fm = o.fareTypeMap && typeof o.fareTypeMap === 'object' ? (o.fareTypeMap as Record<string, unknown>) : {}
-  const fareTypeMap = { ...IDENTITY_FARE_MAP }
-  for (const k of Object.keys(fareTypeMap) as FareType[]) if (typeof fm[k] === 'string') fareTypeMap[k] = (fm[k] as string).slice(0, 10)
-  const keySeparator = (str(o.keySeparator) || ',').slice(0, 3)
-  const input: ExportTemplateInput = { name, carrier: carrier as CarrierKey, fileType: fileType as ExportFileType, headerRow: o.headerRow !== false, keyMode: keyMode as KeyMode, keySeparator, columns, fareTypeMap }
-  validate(input)
-  return input
-}
-
-/** 파일 항목 가져오기 — 모두 사용자 양식(프리셋 아님)으로 추가. 이름이 겹치면 '(가져옴)'을 붙인다 */
-export function importExportTemplates(items: unknown[]): { imported: ExportTemplate[]; skipped: TemplateImportSkip[] } {
-  ensurePresets()
-  const imported: ExportTemplate[] = []
-  const skipped: TemplateImportSkip[] = []
-  getDb().transaction(() => {
-    items.forEach((raw, i) => {
-      const label = raw && typeof raw === 'object' ? str((raw as Record<string, unknown>).name).trim() || '(이름 없음)' : '(형식 오류)'
-      let t: ExportTemplateInput
-      try {
-        t = cleanImportedTemplate(raw)
-      } catch (e) {
-        skipped.push({ index: i + 1, name: label, reason: (e as Error).message })
-        return
-      }
-      const taken = new Set(listTemplates().map((x) => x.name))
-      imported.push(saveTemplate({ ...t, name: uniqueImportName(t.name, taken) }))
-    })
-  })()
-  return { imported, skipped }
 }

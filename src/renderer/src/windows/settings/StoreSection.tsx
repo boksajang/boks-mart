@@ -1,12 +1,13 @@
 // 스토어 연결 — 애플리케이션 ID·시크릿(암호화 저장), 연결 테스트, 발급 방법 안내, 연결 해제
 import { useEffect, useRef, useState } from 'react'
-import { CheckCircle2, ExternalLink, KeyRound, Link2Off, ShieldAlert, XCircle } from 'lucide-react'
+import { CheckCircle2, ExternalLink, FlaskConical, KeyRound, Link2Off, ShieldAlert, XCircle } from 'lucide-react'
 import { SELLER_CENTER_URLS } from '@shared/constants'
 import { fmtDateTime } from '@shared/format'
 import { api } from '@/lib/api'
 import { useIpc } from '@/hooks/useIpc'
 import { useDialog } from '@/components/Modal'
-import { Group, Row, errMsg, useSave } from './common'
+import { useApp } from '@/lib/app-context'
+import { Group, Row, Switch, errMsg, useSave } from './common'
 
 export type TestResult = { ok: boolean; message: string; storeName?: string }
 
@@ -194,6 +195,66 @@ export function ApiGuide() {
   )
 }
 
+/** 테스트 모드(네이버 반영 잠금) — 실데이터로 끝까지 시험할 때 네이버 상태를 바꾸지 않는다 */
+function TestModeGroup() {
+  const { settings } = useApp()
+  const dialog = useDialog()
+  const save = useSave()
+  const [busy, setBusy] = useState(false)
+  const tm = settings?.testMode
+  if (!tm) return null
+  const toggle = async (on: boolean) => {
+    const ok = await dialog.confirm(
+      on
+        ? {
+            title: '테스트 모드 켜기',
+            message:
+              '발주확인·발송처리·발송지연·취소 승인을 네이버로 보내지 않고 앱 안에서만 처리합니다.\n주문 가져오기·자동 새로고침·재조회도 멈춥니다.\n\n켜기 전에 지금 데이터를 백업합니다. 시험이 끝나면 이 백업으로 복원해 실제 상태로 돌아가세요.',
+            okLabel: '백업 후 켜기'
+          }
+        : {
+            title: '테스트 모드 끄기',
+            message:
+              '앱에서 시험 처리한 주문 상태는 네이버와 다릅니다.\n그대로 끄면 다음 주문 가져오기 때 일부만 네이버 값으로 바뀌어 상태가 섞일 수 있습니다.\n\n끄기 전에 [백업·복원]에서 ‘테스트 모드 시작 전’ 백업으로 복원하는 것을 권장합니다.',
+            okLabel: '끄기',
+            danger: true
+          }
+    )
+    if (!ok) return
+    setBusy(true)
+    save.report({ kind: 'saving' })
+    try {
+      await api('naver:setTestMode', { on })
+      save.report({ kind: 'saved', at: Date.now() })
+    } catch (e) {
+      save.report({ kind: 'error', message: errMsg(e) })
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Group title="테스트 모드">
+      {tm.naverLock && (
+        <div className="st-pad">
+          <div className="st-alert orange">
+            <FlaskConical size={20} />
+            <div>
+              <div className="st-alert-title">테스트 모드 사용 중 — 네이버에 아무것도 반영하지 않습니다</div>
+              <div className="st-alert-text">
+                {tm.since ? `${fmtDateTime(tm.since)}부터 ` : ''}발주확인·발송처리·발송지연·취소 승인은 앱 안에서만 처리되고, 주문 가져오기·자동 새로고침·재조회는 멈춰 있습니다.
+                {tm.backupFile ? ` 시작 전 백업: ${tm.backupFile.split(/[\\/]/).pop()}` : ''}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      <Row label="네이버 반영 잠금" hint="실제 주문으로 시험할 때 켭니다. 처리 결과가 네이버 스마트스토어에 반영되지 않습니다.">
+        <Switch checked={tm.naverLock} onChange={(v) => void toggle(v)} disabled={busy} label={tm.naverLock ? '켜짐' : '꺼짐'} />
+      </Row>
+    </Group>
+  )
+}
+
 export default function StoreSection() {
   const info = useIpc('store:info', undefined, { scopes: ['store'] })
   const dialog = useDialog()
@@ -217,6 +278,7 @@ export default function StoreSection() {
   const connected = !!info.data?.clientId || !!info.data?.hasSecret
   return (
     <>
+      <TestModeGroup />
       <Group title="커머스API 연결">
         <div className="st-pad">
           <StoreConnectForm />

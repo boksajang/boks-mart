@@ -23,6 +23,20 @@ export function carrierLabel(key: string | null | undefined): string {
   if (!key) return ''
   return (CARRIERS as Record<string, { label: string }>)[key]?.label ?? key
 }
+/** 파일 이름 → 택배사 추정 (예: '로젠_결과.xlsx' → LOGEN). 모르면 null */
+const CARRIER_NAME_HINTS: [CarrierKey, RegExp][] = [
+  ['LOGEN', /로젠|logen|kgb/i],
+  ['CJ', /cj|대한통운/i],
+  ['LOTTE', /롯데|lotte/i],
+  ['HANJIN', /한진|hanjin/i],
+  ['EPOST', /우체국|epost|우편/i],
+  ['KDEXP', /경동|kdexp/i]
+]
+export function carrierFromFileName(name: string | null | undefined): CarrierKey | null {
+  const s = (name ?? '').normalize('NFC')
+  return CARRIER_NAME_HINTS.find(([, re]) => re.test(s))?.[0] ?? null
+}
+
 export function carrierFromNaverCode(code: string | null | undefined): CarrierKey | null {
   if (!code) return null
   const hit = CARRIER_KEYS.find((k) => CARRIERS[k].naverCode === code)

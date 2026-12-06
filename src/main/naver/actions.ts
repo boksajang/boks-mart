@@ -1,4 +1,4 @@
-// 네이버 상태 변경 호출 — 다른 화면(주문·송장 올리기)이 이 함수들만 호출한다.
+// 네이버 상태 변경 호출 — 다른 화면(주문·송장정보 등록)이 이 함수들만 호출한다.
 // ⚠️ 시그니처(이름·인자·반환형)는 다른 모듈과의 계약이므로 바꾸지 않는다.
 import { CARRIERS, DELAY_REASONS, DISPATCH_BLOCK_CLAIM_STATUS, carrierLabel, type CarrierKey } from '@shared/constants'
 import { josa, toNaverIso } from '@shared/format'
@@ -6,6 +6,7 @@ import { getDb, nowIso } from '../db'
 import { emit, notifyChanged, toast, UserError } from '../ipc'
 import { log } from '../logger'
 import { createBackup } from '../services/backup'
+import { assertNaverReadAllowed, isNaverLocked } from '../services/testMode'
 import { addJobItems, addOrderHistory, finishJob, recordJob, startJob, type JobItemInput } from '../services/jobs'
 import { refreshBadges } from '../services/status'
 import { requireCredentials } from './auth'
@@ -103,6 +104,9 @@ async function tryRefresh(ids: string[]): Promise<boolean> {
   }
 }
 
+/** 테스트 모드(네이버 반영 잠금) 중 처리한 작업은 처리 내역 메모 앞에 [테스트]를 붙인다 */
+const jobMemo = (memo: string): string => (isNaverLocked() ? `[테스트] ${memo}` : memo)
+
 // ── 발주확인 ─────────────────────────────────────────────
 
 /** 발주확인 — 30건씩 나눠 호출, 처리 내역(CONFIRM) 기록, 성공 건 DB 갱신(place_order_status=OK) */
@@ -196,7 +200,7 @@ export async function confirmOrders(productOrderIds: string[], opts: { retryOf?:
     addJobItems(jobId, jobItems)
     const s = [...results.values()]
     const ok = s.filter((x) => x.result === 'success').length
-    finishJob(jobId, { total: ids.length, memo: `발주확인 ${ok}건 성공${s.length - ok ? `, ${s.length - ok}건 실패` : ''}` })
+    finishJob(jobId, { total: ids.length, memo: jobMemo(`발주확인 ${ok}건 성공${s.length - ok ? `, ${s.length - ok}건 실패` : ''}`) })
     progress('confirm', '발주확인', ids.length, ids.length, true)
     afterChange('orders', 'jobs')
   }
@@ -278,7 +282,7 @@ export async function delayDispatch(
   const jobId = startJob('DELAY', {
     total: ids.length,
     retryOf: opts.retryOf ?? null,
-    memo: `${reasonDef.label} · 예정일 ${dueDate}`,
+    memo: jobMemo(`${reasonDef.label} · 예정일 ${dueDate}`),
     meta: { reason, detail: detailText, dueDate, productOrderIds: ids }
   })
   const up = db.prepare(
@@ -310,7 +314,7 @@ export async function delayDispatch(
   } finally {
     addJobItems(jobId, out.jobItems)
     const ok = [...out.results.values()].filter((x) => x.result === 'success').length
-    finishJob(jobId, { total: ids.length, memo: `${reasonDef.label} · 예정일 ${dueDate} · ${ok}건 성공${ids.length - ok ? `, ${ids.length - ok}건 실패` : ''}` })
+    finishJob(jobId, { total: ids.length, memo: jobMemo(`${reasonDef.label} · 예정일 ${dueDate} · ${ok}건 성공${ids.length - ok ? `, ${ids.length - ok}건 실패` : ''}`) })
     progress('delay', '발송지연', ids.length, ids.length, true)
     afterChange('orders', 'jobs')
   }
@@ -323,6 +327,9 @@ export async function approveCancel(productOrderIds: string[], opts: { retryOf?:
   if (!ids.length) throw new UserError('취소 승인할 주문을 선택해 주세요.')
   requireCredentials()
   const jobId = startJob('CANCEL_APPROVE', { total: ids.length, retryOf: opts.retryOf ?? null, meta: { productOrderIds: ids } })
+  const cancelDone = getDb().prepare(
+    `UPDATE product_orders SET status = 'CANCELED', claim_status = 'CANCEL_DONE', last_changed_at = ? WHERE product_order_id = ?`
+  )
   let out: Awaited<ReturnType<typeof runSingleCalls>> = { results: new Map(), jobItems: [], unknown: [] }
   try {
     out = await runSingleCalls(
@@ -330,7 +337,11 @@ export async function approveCancel(productOrderIds: string[], opts: { retryOf?:
       'cancelApprove',
       '취소 승인',
       (id) => postApproveCancel(id),
-      (id) => addOrderHistory(id, 'app', '취소 승인 처리')
+      (id) => {
+        // 테스트 모드에서는 네이버 재조회를 하지 않으므로 앱 안의 상태만 '취소 완료'로 바꾼다
+        if (isNaverLocked()) cancelDone.run(nowIso(), id)
+        addOrderHistory(id, 'app', isNaverLocked() ? '취소 승인 처리 (테스트 모드 · 네이버 미반영)' : '취소 승인 처리')
+      }
     )
     // 처리한 건 전부(성공·결과 미확인) 재조회해 상태 반영
     const toRefresh = ids.filter((id) => out.results.get(id)?.result === 'success' || out.unknown.includes(id))
@@ -348,7 +359,7 @@ export async function approveCancel(productOrderIds: string[], opts: { retryOf?:
   } finally {
     addJobItems(jobId, out.jobItems)
     const ok = [...out.results.values()].filter((x) => x.result === 'success').length
-    finishJob(jobId, { total: ids.length, memo: `취소 승인 ${ok}건 성공${ids.length - ok ? `, ${ids.length - ok}건 실패` : ''}` })
+    finishJob(jobId, { total: ids.length, memo: jobMemo(`취소 승인 ${ok}건 성공${ids.length - ok ? `, ${ids.length - ok}건 실패` : ''}`) })
     progress('cancelApprove', '취소 승인', ids.length, ids.length, true)
     afterChange('orders', 'packages', 'jobs')
   }
@@ -382,6 +393,21 @@ export interface DispatchOutcome {
 
 const CANCELED_STATUSES = new Set(['CANCELED', 'CANCELED_BY_NOPAYMENT'])
 const CANCEL_REQ_CLAIMS = new Set(['CANCEL_REQUEST', 'CANCELING', 'ADMIN_CANCELING'])
+
+/** 테스트 모드용 — 재조회 대신 앱 DB의 상태로 판정에 필요한 값만 채운다 */
+function localDetails(ids: string[]): NaverDetail[] {
+  const st = getDb().prepare(`SELECT product_order_id, status, claim_status, tracking_no FROM product_orders WHERE product_order_id = ?`)
+  const out: NaverDetail[] = []
+  for (const id of uniq(ids)) {
+    const r = st.get(id) as { product_order_id: string; status: string; claim_status: string | null; tracking_no: string | null } | undefined
+    if (!r) continue
+    out.push({
+      productOrder: { productOrderId: r.product_order_id, productOrderStatus: r.status, claimStatus: r.claim_status },
+      delivery: r.tracking_no ? { trackingNumber: r.tracking_no } : null
+    } as unknown as NaverDetail)
+  }
+  return out
+}
 
 /** 재조회 결과로 그룹 제외 사유 판정 (없으면 null) */
 function recheckReason(members: NaverDetail[]): string | null {
@@ -465,7 +491,10 @@ export async function dispatchGroups(
   const fresh = new Map<string, NaverDetail>()
   if (allIds.length) {
     progress('dispatch', '발송 전 최신 상태 확인', 0, allIds.length)
-    try {
+    if (isNaverLocked()) {
+      // 테스트 모드: 네이버를 다시 읽으면 앱에서 시험한 상태·테스트용 정보가 덮어써지므로 앱 DB 값으로 판정한다
+      for (const d of localDetails(allIds)) fresh.set(d.productOrder.productOrderId, d)
+    } else try {
       await queryDetailsAll(allIds, (details) => {
         upsertDetails(details)
         details.forEach((d) => fresh.set(d.productOrder.productOrderId, d))
@@ -657,7 +686,7 @@ export async function dispatchGroups(
     ]
       .filter(Boolean)
       .join(', ')
-    finishJob(jobId, { total: totalPo, memo })
+    finishJob(jobId, { total: totalPo, memo: jobMemo(memo) })
     progress('dispatch', '발송처리', sendTotal, sendTotal, true)
     afterChange('orders', 'packages', 'trackingFix', 'jobs')
     if (excludedOnRecheck) {
@@ -680,6 +709,8 @@ export async function dispatchGroups(
 export async function refreshProductOrders(productOrderIds: string[]): Promise<void> {
   const ids = uniq(productOrderIds)
   if (!ids.length) return
+  // 테스트 모드: 다시 받아오면 앱에서 시험 처리한 상태가 네이버 실제 상태로 덮어써진다
+  assertNaverReadAllowed('네이버 재조회')
   try {
     await queryDetailsAll(ids, (details) => upsertDetails(details))
     noteApiOutcome(null)

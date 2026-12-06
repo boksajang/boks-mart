@@ -1,10 +1,10 @@
-// 샘플 파일에서 열 가져오기 — 택배사 프로그램의 업로드 샘플(xlsx·xls·csv) 첫 행 → 택배 엑셀 양식 열 (항목 자동 추정)
+// 엑셀로 양식 등록 — 택배사 프로그램의 업로드 엑셀(xlsx·xls·csv) 열 제목 행 → 택배 엑셀 양식 열 (항목 자동 추정, 제목 행 직접 지정 가능)
 import path from 'node:path'
 import { UserError } from '../ipc'
-import type { ExportFileType, SampleColumn, SampleTemplateResult, TemplateField } from '@shared/ipc/invoice'
+import { TOP_ROWS, type ExportFileType, type SampleColumn, type SampleTemplateResult, type TemplateField } from '@shared/ipc/invoice'
 import { colLetter, detectHeaderRow, readResultGrid } from './resultFile'
 import { normTitle } from '@shared/format'
-import { PACKAGE_NO_RE } from '@shared/constants'
+import { PACKAGE_NO_RE, carrierFromFileName } from '@shared/constants'
 
 const norm = (s: string) => normTitle(s).replace(/[/*]/g, '')
 
@@ -96,19 +96,27 @@ export function findSampleHeader(rows: string[][]): number {
   return -1
 }
 
-/** 표 → 양식 열 (순수 함수) */
-export function buildSampleColumns(rows: string[][], fileType: ExportFileType): Omit<SampleTemplateResult, 'fileName' | 'sheetName'> {
+/**
+ * 표 → 양식 열 (순수 함수).
+ * forcedHeader: 사용자가 고른 열 제목 행 (0부터, -1 = 제목 행 없음, null·undefined·범위 밖 = 자동 감지)
+ */
+export function buildSampleColumns(
+  rows: string[][],
+  fileType: ExportFileType,
+  forcedHeader?: number | null
+): Omit<SampleTemplateResult, 'fileName' | 'sheetName' | 'carrierGuess'> {
   const nonEmpty = rows.filter((r) => r.some((c) => c))
-  if (!nonEmpty.length) throw new UserError('샘플 파일에 내용이 없습니다.')
-  const headerIdx = findSampleHeader(rows)
+  if (!nonEmpty.length) throw new UserError('파일에 내용이 없습니다.')
+  const forcedOk = forcedHeader === -1 || (typeof forcedHeader === 'number' && forcedHeader >= 0 && forcedHeader < rows.length && rows[forcedHeader].some((c) => c))
+  const headerIdx = forcedOk ? (forcedHeader as number) : findSampleHeader(rows)
   const firstIdx = rows.findIndex((r) => r.some((c) => c))
   const isHeader = headerIdx >= 0
   const base = isHeader ? rows[headerIdx] : rows[firstIdx]
   let width = base.length
   while (width > 0 && !base[width - 1]) width--
   if (!isHeader) width = Math.max(width, ...nonEmpty.slice(0, 50).map((r) => r.length))
-  if (!width) throw new UserError('샘플 파일에서 열을 찾지 못했습니다.')
-  if (width > 100) throw new UserError('열이 100개를 넘는 파일은 가져올 수 없습니다. 택배사 업로드 샘플 파일인지 확인해 주세요.')
+  if (!width) throw new UserError('파일에서 열을 찾지 못했습니다.')
+  if (width > 100) throw new UserError('열이 100개를 넘는 파일은 가져올 수 없습니다. 택배사 업로드용 엑셀 파일인지 확인해 주세요.')
   const dataStart = isHeader ? headerIdx + 1 : firstIdx
   const data = rows.slice(dataStart).filter((r) => r.some((c) => c))
 
@@ -134,7 +142,8 @@ export function buildSampleColumns(rows: string[][], fileType: ExportFileType): 
   return {
     fileType,
     headerRow: isHeader,
-    skippedTopRows: isHeader ? headerIdx - firstIdx : 0,
+    headerIndex: isHeader ? headerIdx : -1,
+    topRows: rows.slice(0, TOP_ROWS).map((r) => r.slice(0, 60)),
     columns,
     guessedCount: columns.filter((c) => c.guessed).length,
     dataRowCount: data.length
@@ -147,9 +156,10 @@ export function sampleFileType(filePath: string): ExportFileType {
   return e === 'xls' ? 'xls' : e === 'csv' || e === 'txt' ? 'csv' : 'xlsx'
 }
 
-/** IPC: 샘플 파일 → 양식 열 */
-export function readSampleTemplate(filePath: string): SampleTemplateResult {
+/** IPC: 엑셀 파일 → 양식 열. headerRow: 사용자가 고른 열 제목 행 */
+export function readSampleTemplate(filePath: string, headerRow?: number | null): SampleTemplateResult {
   const grid = readResultGrid(filePath)
-  const r = buildSampleColumns(grid.rows, sampleFileType(filePath))
-  return { fileName: path.basename(filePath), sheetName: grid.sheetName, ...r }
+  const r = buildSampleColumns(grid.rows, sampleFileType(filePath), headerRow)
+  const fileName = path.basename(filePath)
+  return { fileName, sheetName: grid.sheetName, carrierGuess: carrierFromFileName(fileName), ...r }
 }

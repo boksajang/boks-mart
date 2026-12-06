@@ -184,7 +184,7 @@ export function JobDetailDialog({ jobId, onClose }: { jobId: number | null; onCl
           <>
             {type === 'DISPATCH' && counts.fail > 0 && (
               <span className="an-hint">
-                발송처리 실패 건은 송장 올리기 화면에서 다시 시도합니다.
+                발송처리 실패 건은 송장정보 등록 화면에서 다시 시도합니다.
                 <button
                   className="btn sm"
                   onClick={() => {
@@ -192,7 +192,7 @@ export function JobDetailDialog({ jobId, onClose }: { jobId: number | null; onCl
                     navigate({ page: 'invoiceUpload', params: { retryJob: String(d?.job.jobId ?? '') } })
                   }}
                 >
-                  송장 올리기 <ArrowRight size={13} />
+                  송장정보 등록 <ArrowRight size={13} />
                 </button>
               </span>
             )}

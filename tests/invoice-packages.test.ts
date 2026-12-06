@@ -1,17 +1,16 @@
-// 송장 만들기 — 포장 생성·번호, 합포장, 물품명 규칙, 택배 엑셀(xlsx/xls/csv) 생성
+// 송장 만들기 — 포장 생성·번호, 합포장, 물품명 규칙, 택배 엑셀(xlsx/xls/csv) 생성, 주문 내역서 묶음 단위
 import { beforeAll, describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import { getDb, nowIso, openDb } from '../src/main/db'
 import { getSettings, updateSettings } from '../src/main/services/config'
 import { stampTokens } from '../src/shared/format'
-import { bundleAllCandidates, bundlePackages, getPackageRows, listPackages, loadReadyOrders, nextPackageNo, unbundlePackages, updatePackages } from '../src/main/invoice/packages'
+import { bundleAllCandidates, bundlePackages, getPackageRows, listPackages, loadReadyOrders, nextPackageNo, sheetPackageRows, unbundlePackages, updatePackages } from '../src/main/invoice/packages'
 import { contentsSummary, packageLabelName, remoteArea, type LineSource } from '../src/main/invoice/rules'
 import type { LabelMulti, LabelQty, LabelRule } from '../src/shared/settings'
 import { getTemplate, listTemplates, saveTemplate, deleteTemplate, duplicateTemplate } from '../src/main/invoice/templates'
 import { buildExportTable, writeExportBuffer } from '../src/main/invoice/exportExcel'
 import { makeExportFileName } from '../src/shared/format'
-import { buildPackingHtml } from '../src/main/invoice/packing'
 import { parseResultBuffer } from '../src/main/invoice/resultFile'
 
 const OUT = path.resolve(__dirname, '..', '.dev', 'test-output')
@@ -280,7 +279,12 @@ describe('invoice packages', () => {
     const bundled = rows.find((r) => r.productOrderIds.length > 2)!
     const t2 = buildExportTable(custom, [bundled], s)
     expect(t2.header).toBeNull()
-    expect(t2.rows[0]).toEqual([bundled.productOrderIds.join(';'), '03', '0', ''])
+    // 여러 상품주문이 묶여도 맨 위 상품주문번호 1개만 (택배사 칸 길이 제한)
+    expect(t2.rows[0]).toEqual([bundled.productOrderIds[0], '03', '0', ''])
+    // 주문번호 항목도 맨 위 1개만
+    const multiOrder = rows.find((r) => r.orderIds.length > 1)!
+    const t3 = buildExportTable({ ...custom, columns: [{ title: '주문번호', field: 'orderIds' }] }, [multiOrder], s)
+    expect(t3.rows[0]).toEqual([multiOrder.orderIds[0]])
     updateSettings({ shipping: { sender: { include: true, name: '복스마트', tel: '02-000-0000', address: '서울' } } })
     expect(buildExportTable(custom, [bundled], getSettings()).rows[0][3]).toBe('복스마트')
   })
@@ -295,11 +299,27 @@ describe('invoice packages', () => {
     expect(makeExportFileName(nfd, t, d)).toBe('택배'.normalize('NFC'))
   })
 
-  it('packing sheet html (combined)', () => {
+  it('order sheet units: existing package as is, otherwise one per order (whole order, no canceled items)', () => {
     const rows = listPackages(false).rows
-    const html = buildPackingHtml(rows, { storeName: '복스' })
-    expect(html).toContain('포장 확인표')
-    expect(html).toContain(rows[0].packageNo)
-    expect(html).not.toContain('010-1111-2222')
+    const bundled = rows.find((r) => r.orderIds.length > 1)!
+    // 합포장된 포장의 상품주문 하나만 골라도 포장 전체
+    const one = sheetPackageRows([bundled.productOrderIds[bundled.productOrderIds.length - 1]])
+    expect(one.rows).toHaveLength(1)
+    expect(one.rows[0].packageNo).toBe(bundled.packageNo)
+    expect(one.rows[0].productOrderIds).toEqual(bundled.productOrderIds)
+
+    // 포장 전 주문 — 주문번호 단위, 같은 주문의 다른 상품주문도 함께, 취소완료 상품주문은 뺌
+    seed({ po: 'SH-1', order: 'SH-ORD', product: '수건', name: '김시트' })
+    seed({ po: 'SH-2', order: 'SH-ORD', product: '컵', name: '김시트' })
+    seed({ po: 'SH-3', order: 'SH-ORD', product: '취소된 상품', name: '김시트', status: 'CANCELED' })
+    seed({ po: 'SH-C', order: 'SH-CANCEL', name: '이취소', claim: 'CANCEL_REQUEST' })
+    const r = sheetPackageRows(['SH-2', bundled.productOrderIds[0], 'SH-C'])
+    expect(r.excludedCancel).toBe(1)
+    expect(r.rows.map((x) => x.packageNo)).toEqual(['', bundled.packageNo]) // 요청 순서
+    expect(r.rows[0].orderIds).toEqual(['SH-ORD'])
+    expect(r.rows[0].productOrderIds).toEqual(['SH-1', 'SH-2'])
+    expect(r.rows[0].receiverName).toBe('김시트')
+    expect(sheetPackageRows([])).toEqual({ rows: [], excludedCancel: 0 })
+    expect(sheetPackageRows(['없는번호']).rows).toEqual([])
   })
 })

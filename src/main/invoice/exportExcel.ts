@@ -30,10 +30,12 @@ export const CONTENTS_MAX = 100
 function fieldValue(field: TemplateField, r: PackageRow, t: ExportTemplate, s: Settings, fixed: string | undefined): Cell {
   const sender = s.shipping.sender
   switch (field) {
+    // 택배사 주문번호 칸은 길이 제한이 있어, 여러 주문이 묶여도 맨 위(결제 순) 번호 1개만 넣는다.
+    // 결과 파일 매칭은 상품주문번호 1개로도 그 포장을 찾는다 (matching.ts byProductOrder)
     case 'key':
-      return t.keyMode === 'productOrders' ? r.productOrderIds.join(t.keySeparator || ',') : r.packageNo
+      return t.keyMode === 'productOrders' ? (r.productOrderIds[0] ?? '') : r.packageNo
     case 'orderIds':
-      return r.orderIds.join(',')
+      return r.orderIds[0] ?? ''
     case 'receiverName':
       return r.receiverName
     case 'receiverTel':

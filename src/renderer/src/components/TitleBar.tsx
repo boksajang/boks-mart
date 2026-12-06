@@ -1,6 +1,6 @@
 // 커스텀 타이틀바 (56px) — 왼쪽: 앱 이름 · 가운데: 메뉴 7개 · 오른쪽: 마지막 수집 시각, 새로고침, 환경설정, 창 제어
 import { useEffect, useState } from 'react'
-import { BarChart3, FileSpreadsheet, History, LayoutDashboard, Minus, Package, RefreshCw, Settings, Square, Copy, Upload, X, ShoppingCart } from 'lucide-react'
+import { BarChart3, FileSpreadsheet, FlaskConical, History, LayoutDashboard, Minus, Package, RefreshCw, Settings, Square, Copy, Upload, X, ShoppingCart } from 'lucide-react'
 import type { PageId } from '@shared/ipc'
 import { useApp } from '@/lib/app-context'
 import { api, isMac, onEvent } from '@/lib/api'
@@ -12,7 +12,7 @@ const MENU: { id: PageId; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'dashboard', label: '대시보드', icon: LayoutDashboard },
   { id: 'orders', label: '주문', icon: ShoppingCart },
   { id: 'invoiceCreate', label: '송장 만들기', icon: FileSpreadsheet },
-  { id: 'invoiceUpload', label: '송장 올리기', icon: Upload },
+  { id: 'invoiceUpload', label: '송장정보 등록', icon: Upload },
   { id: 'stats', label: '현황', icon: BarChart3 },
   { id: 'items', label: '상품', icon: Package },
   { id: 'jobs', label: '처리 내역', icon: History }
@@ -31,7 +31,8 @@ function useWindowState(): { maximized: boolean; macClass: string } {
 }
 
 export function TitleBar() {
-  const { page, navigate, badges, sync } = useApp()
+  const { page, navigate, badges, sync, settings } = useApp()
+  const testMode = !!settings?.testMode?.naverLock
   const { maximized, macClass } = useWindowState()
   const [, tick] = useState(0)
   useEffect(() => {
@@ -73,7 +74,20 @@ export function TitleBar() {
         })}
       </nav>
       <div className="tb-right">
-        <div className="tb-sync" title={sync?.lastSyncAt ? `마지막 수집: ${new Date(sync.lastSyncAt).toLocaleString('ko-KR')}` : '아직 수집하지 않았습니다'}>
+        {testMode && (
+          <button
+            className="tb-testmode"
+            onClick={() => void api('win:openSettings', 'store')}
+            title="테스트 모드: 발주확인·발송처리 등을 네이버에 보내지 않고, 주문 가져오기도 멈춰 있습니다. 눌러서 설정 열기"
+          >
+            <FlaskConical size={15} />
+            <span className="tb-testmode-text">
+              <b>테스트 모드</b>
+              <span>네이버 반영 잠금</span>
+            </span>
+          </button>
+        )}
+        {!testMode && <div className="tb-sync" title={sync?.lastSyncAt ? `마지막 수집: ${new Date(sync.lastSyncAt).toLocaleString('ko-KR')}` : '아직 수집하지 않았습니다'}>
           {sync?.connection === 'not-configured' ? (
             <span className="tb-warn">스토어 미연결</span>
           ) : sync?.connection === 'secret-unreadable' ? (
@@ -88,8 +102,13 @@ export function TitleBar() {
               <span>{sync?.running ? '수집 중…' : ago(sync?.lastSyncAt)}</span>
             </>
           )}
-        </div>
-        <button className="tb-icon-btn" onClick={refresh} title="지금 주문 가져오기" disabled={sync?.running || sync?.connection !== 'ok'}>
+        </div>}
+        <button
+          className="tb-icon-btn"
+          onClick={refresh}
+          title={testMode ? '테스트 모드라 주문을 가져오지 않습니다' : '지금 주문 가져오기'}
+          disabled={testMode || sync?.running || sync?.connection !== 'ok'}
+        >
           <RefreshCw size={17} className={sync?.running ? 'spin' : ''} />
         </button>
         <button className="tb-icon-btn" onClick={() => void api('win:openSettings')} title="환경설정">

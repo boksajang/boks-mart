@@ -279,7 +279,7 @@ export default function ItemsPage() {
         <span>
           보이는 상품 <b>{filtered.length.toLocaleString('ko-KR')}</b>
         </span>
-        <span className="faint">표시명은 바로 저장되어 주문·피킹 리스트·포장 확인표·현황에 반영됩니다.</span>
+        <span className="faint">표시명은 바로 저장되어 주문·피킹 리스트·주문 내역서·현황에 반영됩니다.</span>
       </StatusBar>
     </div>
   )

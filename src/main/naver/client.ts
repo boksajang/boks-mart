@@ -3,6 +3,8 @@ import { naverErrorText } from '@shared/constants'
 import { log } from '../logger'
 import { getAccessToken, getApiBase, invalidateToken } from './auth'
 import { NaverApiError } from './errors'
+import { isNaverLocked, TEST_MODE_LABEL } from '../services/testMode'
+import { UserError } from '../ipc'
 
 export interface RequestOptions {
   query?: Record<string, string | number | boolean | string[] | null | undefined>
@@ -128,8 +130,22 @@ function apiErrorMessage(status: number, body: ErrorBody): string {
   return `네이버 오류(${code}${ko && ko !== '알 수 없는 오류' ? ` ${ko}` : ''})${detail ? `: ${detail}` : ''}`
 }
 
+/** 조회 전용 POST (상태를 바꾸지 않음) */
+const READ_ONLY_POST = /\/product-orders\/query$/
+
+/** 테스트 모드에서 네이버 상태를 바꾸는 요청인지 — 조회(GET, 상세 조회 POST)만 통과 */
+export function isBlockedByTestMode(method: 'GET' | 'POST', path: string, locked = isNaverLocked()): boolean {
+  if (!locked || method === 'GET') return false
+  return !READ_ONLY_POST.test(path.split('?')[0])
+}
+
 /** JSON 요청. 성공 시 응답 본문(JSON)을 그대로 돌려준다 */
 export async function naverRequest<T>(method: 'GET' | 'POST', path: string, opts: RequestOptions = {}): Promise<T> {
+  // 마지막 안전장치: 테스트 모드에서는 네이버 상태를 바꾸는 요청을 절대 보내지 않는다
+  if (isBlockedByTestMode(method, path)) {
+    log.error(`[테스트 모드] 네이버 변경 요청 차단: ${method} ${path}`)
+    throw new UserError(`${TEST_MODE_LABEL} 중이라 네이버에 반영하지 않습니다.`)
+  }
   const key = paceKey(method, path)
   const url = buildUrl(path, opts.query)
   let authRetried = false

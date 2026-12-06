@@ -15,7 +15,6 @@ export type LabelMulti = (typeof LABEL_MULTI)[number]
 export const LABEL_QTY = ['none', 'bracket', 'times', 'dash'] as const
 export type LabelQty = (typeof LABEL_QTY)[number]
 export type PickingSort = 'pickOrder' | 'displayName' | 'quantity'
-export type PackingUnit = 'combined' | 'perPackage'
 export type SalesBasis = 'payment' | 'dispatch'
 export type SalesGrade = 'small' | 'mid1' | 'mid2' | 'mid3' | 'general'
 
@@ -43,7 +42,7 @@ export interface Settings {
     fileNamePattern: string
     /** true면 저장할 때마다 저장 위치를 묻는다 (기본 위치는 outputDir) */
     askSaveLocation: boolean
-    /** 엑셀 저장 후 송장 올리기 화면으로 이동 */
+    /** 엑셀 저장 후 송장정보 등록 화면으로 이동 */
     goToUploadAfterExport: boolean
   }
   upload: {
@@ -58,7 +57,6 @@ export interface Settings {
     /** 구분자로 나열할 때 품목 사이 글자 (앞뒤 공백 포함 그대로) */
     labelSeparator: string
     pickingSort: PickingSort
-    packingUnit: PackingUnit
     storeName: string
     thanksMessage: string
   }
@@ -91,6 +89,13 @@ export interface Settings {
   }
   /** 초기 설정 마법사 완료 여부 */
   wizardDone: boolean
+  /** 테스트 모드(네이버 반영 잠금) — 켜면 네이버 상태 변경·주문 수집을 하지 않고 앱 안에서만 처리 */
+  testMode: {
+    naverLock: boolean
+    since: string | null
+    /** 켤 때 만든 백업 (앱폴더 기준 경로) — 끝난 뒤 이 백업으로 복원하면 실제 상태로 돌아감 */
+    backupFile: string | null
+  }
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -114,7 +119,6 @@ export const DEFAULT_SETTINGS: Settings = {
     labelQty: 'none',
     labelSeparator: DEFAULT_LABEL_SEPARATOR,
     pickingSort: 'pickOrder',
-    packingUnit: 'combined',
     storeName: '',
     thanksMessage: '주문해 주셔서 감사합니다.'
   },
@@ -133,7 +137,8 @@ export const DEFAULT_SETTINGS: Settings = {
   privacy: { piiRetentionDays: 90, jobRetentionDays: 365 },
   backup: { autoDaily: true, keepDaily: 14, exportDir: null, weeklyExportReminder: true, lastExportAt: null },
   ui: { theme: 'system', fontSize: 'normal' },
-  wizardDone: false
+  wizardDone: false,
+  testMode: { naverLock: false, since: null, backupFile: null }
 }
 
 export const SALES_GRADE_LABEL: Record<SalesGrade, string> = {

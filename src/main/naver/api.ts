@@ -1,6 +1,8 @@
 // 커머스API 엔드포인트 래퍼 (주문 판매자 그룹)
 import { toNaverIso } from '@shared/format'
 import { naverRequest } from './client'
+import { isNaverLocked } from '../services/testMode'
+import { log } from '../logger'
 import type {
   ChangeResponse,
   ConditionalResponse,
@@ -117,7 +119,17 @@ export async function fetchConditional(
   return total
 }
 
+// ── 네이버 상태 변경 (테스트 모드에서는 보내지 않고 성공으로 돌려준다) ──
+
+function simulated(label: string, ids: string[]): void {
+  log.warn(`[테스트 모드] 네이버에 보내지 않음: ${label} ${ids.length}건 — 앱 안에서만 처리`)
+}
+
 export function postConfirm(productOrderIds: string[]): Promise<ConfirmResponse> {
+  if (isNaverLocked()) {
+    simulated('발주확인', productOrderIds)
+    return Promise.resolve({ data: { successProductOrderInfos: productOrderIds.map((productOrderId) => ({ productOrderId, isReceiverAddressChanged: false })), failProductOrderInfos: [] } })
+  }
   return naverRequest<ConfirmResponse>('POST', `${PO}/confirm`, { body: { productOrderIds } })
 }
 
@@ -130,6 +142,11 @@ export interface DispatchEntry {
 }
 
 export function postDispatch(dispatchProductOrders: DispatchEntry[]): Promise<ChangeResponse> {
+  if (isNaverLocked()) {
+    const ids = dispatchProductOrders.map((d) => d.productOrderId)
+    simulated('발송처리', ids)
+    return Promise.resolve({ data: { successProductOrderIds: ids, failProductOrderInfos: [] } })
+  }
   return naverRequest<ChangeResponse>('POST', `${PO}/dispatch`, { body: { dispatchProductOrders } })
 }
 
@@ -137,9 +154,17 @@ export function postDelay(
   productOrderId: string,
   body: { dispatchDueDate: string; delayedDispatchReason: string; dispatchDelayedDetailedReason: string }
 ): Promise<ChangeResponse> {
+  if (isNaverLocked()) {
+    simulated('발송지연', [productOrderId])
+    return Promise.resolve({ data: { successProductOrderIds: [productOrderId], failProductOrderInfos: [] } })
+  }
   return naverRequest<ChangeResponse>('POST', `${PO}/${encodeURIComponent(productOrderId)}/delay`, { body })
 }
 
 export function postApproveCancel(productOrderId: string): Promise<ChangeResponse> {
+  if (isNaverLocked()) {
+    simulated('취소 승인', [productOrderId])
+    return Promise.resolve({ data: { successProductOrderIds: [productOrderId], failProductOrderInfos: [] } })
+  }
   return naverRequest<ChangeResponse>('POST', `${PO}/${encodeURIComponent(productOrderId)}/claim/cancel/approve`)
 }

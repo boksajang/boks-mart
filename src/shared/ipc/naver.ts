@@ -31,4 +31,6 @@ export interface NaverApi {
   'naver:approveCancel': (req: { productOrderIds: string[]; retryOf?: number }) => ActionOutcomeDto
   /** 상세 재조회 */
   'naver:refresh': (req: { productOrderIds: string[] }) => void
+  /** 테스트 모드(네이버 반영 잠금) 켜기/끄기 — 켤 때 시작 전 백업을 만든다. backup: 그 백업 파일 경로 */
+  'naver:setTestMode': (req: { on: boolean }) => { on: boolean; backup: string | null }
 }

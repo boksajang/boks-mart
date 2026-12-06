@@ -1,6 +1,6 @@
-// 수집 · 발송 기본값 · 택배 엑셀 양식 · 송장 올리기 · 물품명·출력
+// 수집 · 발송 기본값 · 택배 엑셀 양식 · 송장정보 등록 · 물품명·출력
 import { CARRIERS, CARRIER_KEYS, type CarrierKey } from '@shared/constants'
-import { FARE_TYPES, type BundleMode, type FareType, type LabelMulti, type LabelQty, type LabelRule, type MultiBoxRule, type PackingUnit, type PickingSort, type Settings } from '@shared/settings'
+import { FARE_TYPES, type BundleMode, type FareType, type LabelMulti, type LabelQty, type LabelRule, type MultiBoxRule, type PickingSort, type Settings } from '@shared/settings'
 import { AlertTriangle } from 'lucide-react'
 import { DEFAULT_LABEL_SEPARATOR, formatLabel, showLines } from '@shared/label'
 import { NumberInput, Segmented, Select } from '@/components/Inputs'
@@ -140,7 +140,7 @@ export function ExportSection() {
   )
 }
 
-// ── 송장 올리기 ──────────────────────────────────────────
+// ── 송장정보 등록 ──────────────────────────────────────────
 
 export function UploadSection() {
   const s = useSettings().upload
@@ -265,17 +265,7 @@ export function PrintSection() {
             onChange={(v) => set({ pickingSort: v })}
           />
         </Row>
-        <Row label="포장 확인표 단위" hint="포장별 1장은 주문자·배송지·금액이 들어간 주문 내역서로 출력합니다.">
-          <Segmented<PackingUnit>
-            value={s.packingUnit}
-            options={[
-              { value: 'combined', label: '표 1장에 모아서' },
-              { value: 'perPackage', label: '포장별 1장 (주문 내역서)' }
-            ]}
-            onChange={(v) => set({ packingUnit: v })}
-          />
-        </Row>
-        <Row label="출력물 스토어명" hint="포장 확인표·주문 내역서에 표시합니다. 주문 내역서 구매처는 '스마트스토어(스토어명)'으로 나옵니다.">
+        <Row label="출력물 스토어명" hint="주문 내역서에 표시합니다. 구매처는 '스마트스토어(스토어명)'으로 나옵니다.">
           <TextInput value={s.storeName} onCommit={(v) => set({ storeName: v })} placeholder="예) 복스마트" width={280} maxLength={60} />
         </Row>
         <Row label="감사 문구" hint="주문 내역서 아래에 넣을 인사말입니다.">

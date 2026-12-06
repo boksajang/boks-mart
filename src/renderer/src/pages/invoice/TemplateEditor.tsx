@@ -1,6 +1,6 @@
 // 택배 엑셀 양식 편집기 (환경설정 > 택배 엑셀 양식) — props 없음, 자체적으로 IPC로 양식을 읽고 저장한다.
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, CopyPlus, Download, FileSpreadsheet, FolderOpen, GripVertical, Plus, RotateCcw, Star, Trash2, Upload } from 'lucide-react'
+import { ArrowDown, ArrowUp, CopyPlus, FileSpreadsheet, FolderOpen, GripVertical, Plus, RotateCcw, Star, Trash2 } from 'lucide-react'
 import { Checkbox, Segmented, Select } from '@/components/Inputs'
 import { useDialog } from '@/components/Modal'
 import { useToast } from '@/components/Toast'
@@ -11,9 +11,7 @@ import { CARRIERS, CARRIER_KEYS, carrierLabel, type CarrierKey } from '@shared/c
 import { josa, makeExportFileName } from '@shared/format'
 import { FARE_TYPES } from '@shared/settings'
 import { TEMPLATE_FIELDS, type ExportFileType, type ExportTemplate, type ExportTemplateColumn, type ExportTemplateInput, type KeyMode, type TemplateField } from '@shared/ipc/invoice'
-import { SampleColumnsDialog, type SampleApply } from './SampleColumnsDialog'
-import { fileBaseName } from './cells'
-import { ExportPickDialog, useImportReport } from './TemplateFileDialogs'
+import { EXCEL_EXT, SampleColumnsDialog, type SampleApply, type SampleMode } from './SampleColumnsDialog'
 import './invoice.css'
 
 const FIELD_LABEL = Object.fromEntries(TEMPLATE_FIELDS.map((f) => [f.field, f.label])) as Record<TemplateField, string>
@@ -62,9 +60,7 @@ export default function TemplateEditor() {
   const [saving, setSaving] = useState(false)
   const [dragIdx, setDragIdx] = useState<number | null>(null)
   const [overIdx, setOverIdx] = useState<number | null>(null)
-  const [sampleMode, setSampleMode] = useState<'new' | 'apply' | null>(null)
-  const [exportOpen, setExportOpen] = useState(false)
-  const importReport = useImportReport()
+  const [sample, setSample] = useState<{ mode: SampleMode; path: string | null } | null>(null)
   const [pattern, setPattern] = useState(settings?.export.fileNamePattern ?? '')
   useEffect(() => setPattern(settings?.export.fileNamePattern ?? ''), [settings?.export.fileNamePattern])
 
@@ -141,56 +137,40 @@ export default function TemplateEditor() {
 
   const confirmLeave = async () => !dirty || (await dialog.confirm({ title: '저장하지 않은 변경', message: '고친 내용을 저장하지 않고 넘어갈까요?', okLabel: '넘어가기', danger: true }))
 
-  const openNew = async () => {
+  /** 엑셀 파일 고르기 → 열 제목 행·항목 자동 맞춤 확인 화면 */
+  const pickExcel = async (mode: 'excel' | 'apply') => {
+    if (mode === 'excel' && !(await confirmLeave())) return
+    try {
+      const r = await api('dialog:pickFile', { title: '택배사 업로드용 엑셀 파일 선택', filters: [{ name: '엑셀 파일', extensions: EXCEL_EXT }] })
+      if (!r.canceled && r.path) setSample({ mode, path: r.path })
+    } catch (e) {
+      err(e)
+    }
+  }
+
+  const openBlank = async () => {
     if (!(await confirmLeave())) return
-    setSampleMode('new')
+    setSample({ mode: 'blank', path: null })
   }
 
   const applySample = async (r: SampleApply) => {
-    if (sampleMode === 'new') {
+    if (sample?.mode !== 'apply') {
       try {
         const t = await api('invoice:templateSave', { name: r.name, carrier: r.carrier, fileType: r.fileType, headerRow: r.headerRow, keyMode: 'package', keySeparator: ',', columns: r.columns, fareTypeMap: { 신용: '신용', 선불: '선불', 착불: '착불' } })
         await q.reload()
         setDirty(false)
         setSelId(t.id)
         setDraft(toInput(t))
-        setSampleMode(null)
-        toast({ level: 'success', message: `‘${t.name}’ 양식을 만들었습니다. 열 구성을 확인한 뒤 필요하면 고쳐 주세요.` })
+        setSample(null)
+        toast({ level: 'success', message: sample?.mode === 'blank' ? `‘${t.name}’ 양식을 만들었습니다. ‘열 추가’로 열을 넣어 주세요.` : `‘${t.name}’ 양식을 등록했습니다. 열 구성을 확인한 뒤 필요하면 고쳐 주세요.` })
       } catch (e) {
         err(e)
       }
       return
     }
     patch({ fileType: r.fileType, headerRow: r.headerRow, columns: r.columns })
-    setSampleMode(null)
-    toast({ level: 'info', message: `샘플 파일의 열 ${r.columns.length}개를 넣었습니다. 확인한 뒤 ‘양식 저장’을 눌러 주세요.` })
-  }
-
-  const exportFile = async (ids: number[]) => {
-    try {
-      const r = await api('invoice:templateExportFile', { ids })
-      setExportOpen(false)
-      if (r.saved) toast({ level: 'success', message: `택배 엑셀 양식 ${r.count}개를 파일로 저장했습니다. (${fileBaseName(r.file)})` })
-    } catch (e) {
-      err(e)
-    }
-  }
-
-  const importFile = async (path?: string) => {
-    if (!(await confirmLeave())) return
-    try {
-      const r = await api('invoice:templateImportFile', path ? { path } : {})
-      if (r.canceled) return
-      await q.reload()
-      if (r.imported.length) {
-        setDirty(false)
-        setSelId(r.imported[0].id)
-        setDraft(toInput(r.imported[0]))
-      }
-      await importReport(r, '택배 엑셀 양식')
-    } catch (e) {
-      err(e)
-    }
+    setSample(null)
+    toast({ level: 'info', message: `엑셀 파일의 열 ${r.columns.length}개를 넣었습니다. 확인한 뒤 ‘양식 저장’을 눌러 주세요.` })
   }
 
   const remove = async () => {
@@ -271,9 +251,6 @@ export default function TemplateEditor() {
           <div className="tpl-list-head">
             양식
             <span className="spacer" />
-            <button className="btn sm" onClick={() => void openNew()} title="빈 양식이나 택배사 샘플 파일로 새 양식을 만듭니다">
-              <Plus size={13} /> 새 양식
-            </button>
             <button className="btn sm" onClick={() => void duplicate()} disabled={!cur} title="선택한 양식을 복제해 새 양식을 만듭니다">
               <CopyPlus size={13} /> 복제
             </button>
@@ -288,16 +265,16 @@ export default function TemplateEditor() {
                 <span>{carrierLabel(t.carrier)}</span>
                 <span>· {t.fileType}</span>
                 {t.isPreset && <span className="badge">프리셋</span>}
-                {t.needsSampleCheck && <span className="badge orange">샘플 확인 필요</span>}
+                {t.needsSampleCheck && <span className="badge orange">확인 필요</span>}
               </span>
             </button>
           ))}
           <div className="tpl-list-foot">
-            <button className="btn sm" onClick={() => void importFile()} title="다른 PC에서 내보낸 양식 파일(.json)을 가져옵니다">
-              <Download size={13} /> 가져오기
+            <button className="btn sm primary" onClick={() => void pickExcel('excel')} title="택배사 프로그램에 올리는 엑셀 파일을 고르면 열 제목을 읽어 양식을 자동으로 만듭니다">
+              <FileSpreadsheet size={13} /> 엑셀로 등록
             </button>
-            <button className="btn sm" onClick={() => setExportOpen(true)} disabled={!list.length} title="양식을 파일(.json)로 저장해 다른 PC로 옮깁니다">
-              <Upload size={13} /> 내보내기
+            <button className="btn sm ghost tpl-blank" onClick={() => void openBlank()} title="열 없이 빈 양식을 만들어 직접 열을 넣습니다">
+              <Plus size={13} /> 빈 양식
             </button>
           </div>
         </div>
@@ -308,8 +285,8 @@ export default function TemplateEditor() {
               <b>{cur.name}</b>
               {cur.id === defaultId ? <span className="badge green">기본 양식</span> : null}
               <span className="spacer" />
-              <button className="btn sm" onClick={() => setSampleMode('apply')} title="택배사 프로그램의 엑셀 업로드 샘플에서 열 순서·제목을 가져옵니다">
-                <FileSpreadsheet size={13} /> 샘플에서 열 가져오기
+              <button className="btn sm" onClick={() => void pickExcel('apply')} title="택배사 프로그램에 올리는 엑셀 파일에서 열 순서·제목을 다시 가져옵니다">
+                <FileSpreadsheet size={13} /> 엑셀에서 열 가져오기
               </button>
               {cur.id !== defaultId && (
                 <button className="btn sm" onClick={() => void setDefault()}>
@@ -327,7 +304,7 @@ export default function TemplateEditor() {
               )}
             </div>
             {cur.needsSampleCheck && (
-              <div className="inv-note warn">이 프리셋은 일반적인 열 배치입니다. 실제 {carrierLabel(cur.carrier)} 프로그램의 엑셀 업로드 샘플과 열 순서·제목이 맞는지 확인한 뒤 쓰세요.</div>
+              <div className="inv-note warn">이 프리셋은 일반적인 열 배치입니다. 실제 {carrierLabel(cur.carrier)} 프로그램에 올리는 엑셀과 열 순서·제목이 맞는지 확인하거나, ‘엑셀에서 열 가져오기’로 실제 엑셀의 열을 넣어 주세요.</div>
             )}
 
             <div className="tpl-grid">
@@ -364,18 +341,12 @@ export default function TemplateEditor() {
                     value={draft.keyMode}
                     options={[
                       { value: 'package', label: '포장번호' },
-                      { value: 'productOrders', label: '상품주문번호 직접 기입' }
+                      { value: 'productOrders', label: '상품주문번호' }
                     ]}
                     onChange={(v) => patch({ keyMode: v })}
                   />
-                  {draft.keyMode === 'productOrders' && (
-                    <label className="inline faint">
-                      구분자
-                      <input className="input sm" style={{ width: 52 }} value={draft.keySeparator} maxLength={3} onChange={(e) => patch({ keySeparator: e.target.value })} />
-                    </label>
-                  )}
                 </div>
-                {draft.keyMode === 'productOrders' && <span className="hint">여러 상품주문번호를 이어 붙이면 택배사 열 길이 제한에 걸릴 수 있습니다.</span>}
+                {draft.keyMode === 'productOrders' && <span className="hint">여러 상품이 한 포장에 묶여도 맨 위 상품주문번호 1개만 넣습니다 (택배사 칸 길이 제한).</span>}
               </div>
               <div className="field">
                 <label>운임구분 표기</label>
@@ -499,7 +470,7 @@ export default function TemplateEditor() {
                           : c.field === 'fareType'
                             ? (draft.fareTypeMap['신용'] ?? '신용')
                             : c.field === 'key' && draft.keyMode === 'productOrders'
-                              ? `2026112400000001${draft.keySeparator}2026112400000002`
+                              ? '2026112400000001'
                               : c.field.startsWith('sender') && senderOff
                                 ? ''
                                 : SAMPLE[c.field]}
@@ -534,19 +505,13 @@ export default function TemplateEditor() {
       </div>
 
       <SampleColumnsDialog
-        open={sampleMode !== null}
-        mode={sampleMode ?? 'new'}
+        open={sample !== null}
+        mode={sample?.mode ?? 'excel'}
+        path={sample?.path ?? null}
         defaultCarrier={cur?.carrier ?? settings?.shipping.carrier ?? 'LOGEN'}
         existingNames={list.map((t) => t.name)}
-        onClose={() => setSampleMode(null)}
+        onClose={() => setSample(null)}
         onApply={applySample}
-      />
-      <ExportPickDialog
-        open={exportOpen}
-        title="택배 엑셀 양식 내보내기"
-        items={list.map((t) => ({ id: t.id, name: t.name, meta: `${carrierLabel(t.carrier)} · ${t.fileType}${t.isPreset ? ' · 프리셋' : ''}` }))}
-        onClose={() => setExportOpen(false)}
-        onExport={(ids) => void exportFile(ids)}
       />
 
       <div className="tpl-out">
@@ -580,7 +545,7 @@ export default function TemplateEditor() {
           <span className="field-label">저장 후</span>
           <div className="tpl-out-ctl">
             <Checkbox checked={settings?.export.goToUploadAfterExport ?? true} onChange={(v) => void updateSettings({ export: { goToUploadAfterExport: v } }).catch(err)}>
-              송장 올리기 화면으로 이동
+              송장정보 등록 화면으로 이동
             </Checkbox>
           </div>
         </div>

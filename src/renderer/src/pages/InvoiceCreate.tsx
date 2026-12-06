@@ -4,7 +4,6 @@ import {
   Ban,
   Boxes,
   ChevronDown,
-  ClipboardList,
   Copy,
   FileSpreadsheet,
   FolderOpen,
@@ -12,7 +11,6 @@ import {
   ListChecks,
   MapPin,
   PackageOpen,
-  Printer,
   RefreshCw,
   SlidersHorizontal,
   Ticket,
@@ -76,7 +74,6 @@ export default function InvoiceCreatePage() {
   const list = useIpc('invoice:list', { showAll }, { scopes: ['packages', 'orders', 'trackingFix', 'items', 'settings'], enabled: loaded })
   const templates = useIpc('invoice:templates', undefined, { scopes: ['settings'] })
   const bundleMode = settings?.shipping.bundleMode ?? 'app'
-  const packingTitle = settings?.print.packingUnit === 'perPackage' ? '주문 내역서' : '포장 확인표'
 
   // 처음 열 때 배송준비 주문을 포장으로 불러온다
   const load = useCallback(
@@ -284,7 +281,7 @@ export default function InvoiceCreatePage() {
     if (saved) await afterExport(saved)
   }
 
-  /** 저장 완료 안내 → (설정에 따라) 송장 올리기로 이동 */
+  /** 저장 완료 안내 → (설정에 따라) 송장정보 등록으로 이동 */
   const afterExport = async (r: ExportResult) => {
     const summary = `${r.count}건${r.bundledCount ? ` (합포장 ${r.bundledCount}건)` : ''}`
     if (!settings?.export.goToUploadAfterExport) {
@@ -293,7 +290,7 @@ export default function InvoiceCreatePage() {
     }
     await dialog.alert({
       title: '택배 엑셀 저장 완료',
-      message: '택배사 프로그램에 이 파일을 올려 송장을 출력한 뒤, 택배사에서 받은 결과 파일을 송장 올리기에 넣어 주세요. 확인을 누르면 송장 올리기 화면으로 이동합니다.',
+      message: '택배사 프로그램에 이 파일을 올려 송장을 출력한 뒤, 택배사에서 받은 결과 파일을 송장정보 등록에 넣어 주세요. 확인을 누르면 송장정보 등록 화면으로 이동합니다.',
       details: (
         <div className="col" style={{ gap: 10 }}>
           <CountTable
@@ -309,44 +306,9 @@ export default function InvoiceCreatePage() {
           </div>
         </div>
       ),
-      okLabel: '송장 올리기로 이동'
+      okLabel: '송장정보 등록으로 이동'
     })
     navigate({ page: 'invoiceUpload' })
-  }
-
-  // ── 출력 ──
-  const printPicking = async () => {
-    const t = targetRows()
-    if (!t.length) return toast({ level: 'info', message: '출력할 포장이 없습니다.' })
-    await mutate('print', async () => {
-      const r = await api('orders:printPicking', { productOrderIds: t.flatMap((x) => x.productOrderIds) })
-      if (r.excludedCancel) toast({ level: 'warn', message: `취소요청 ${r.excludedCancel}건은 피킹 리스트에서 뺐습니다.` })
-    })
-  }
-  const printPacking = async () => {
-    const t = targetRows()
-    if (!t.length) return toast({ level: 'info', message: '출력할 포장이 없습니다.' })
-    const cancel = t.filter((r) => r.cancelRequested)
-    if (cancel.length) {
-      const ok = await dialog.confirm({
-        title: `${packingTitle} 출력`,
-        message: `취소요청이 생긴 포장은 ${packingTitle}에 넣지 않습니다. 스마트스토어센터에서 먼저 처리하세요.`,
-        details: (
-          <CountTable
-            rows={[
-              { label: '출력할 포장', value: `${t.length - cancel.length}건`, tone: 'green' },
-              { label: '취소요청 — 제외', value: `${cancel.length}건`, tone: 'red' }
-            ]}
-          />
-        ),
-        okLabel: '출력'
-      })
-      if (!ok || t.length === cancel.length) return
-    }
-    await mutate('print', async () => {
-      const r = await api('invoice:printPacking', { packageNos: t.map((x) => x.packageNo) })
-      if (!r.opened) toast({ level: 'info', message: '출력할 포장이 없습니다.' })
-    })
   }
 
   // ── 우클릭 ──
@@ -591,12 +553,6 @@ export default function InvoiceCreatePage() {
           </button>
         </div>
         <span className="sep" />
-        <button className="btn" onClick={() => void printPicking()} disabled={!!busy || !rows.length} title="피킹 리스트 출력">
-          <ClipboardList size={15} /> <span className="lbl-c">피킹 리스트</span>
-        </button>
-        <button className="btn" onClick={() => void printPacking()} disabled={!!busy || !rows.length} title={`${packingTitle} 출력`}>
-          <Printer size={15} /> <span className="lbl-c">{packingTitle}</span>
-        </button>
       </Toolbar>
 
       {(list.data?.excludedCancel ?? 0) > 0 && (
@@ -610,7 +566,7 @@ export default function InvoiceCreatePage() {
       )}
       {cancelPkgs.length > 0 && (
         <div className="banner red">
-          포장 {cancelPkgs.length}건에 나중에 취소요청이 생겼습니다. 택배 엑셀·포장 확인표·발송처리에서 제외됩니다.
+          포장 {cancelPkgs.length}건에 나중에 취소요청이 생겼습니다. 택배 엑셀·발송처리에서 제외됩니다.
           <span className="spacer" />
           <button className="btn sm" onClick={() => setSelected(new Set(cancelPkgs.map((r) => r.packageNo)))}>
             해당 포장 선택

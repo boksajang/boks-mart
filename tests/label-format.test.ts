@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { formatLabel, parseLines, showLines, type LabelOptions } from '../src/shared/label'
 import { DEFAULT_SETTINGS, mergeSettings } from '../src/shared/settings'
-import { copyName, uniqueImportName } from '../src/main/invoice/templateFile'
+import { copyName } from '../src/main/invoice/templateNames'
 
 const o = (p: Partial<LabelOptions> = {}): LabelOptions => ({ labelMaxLength: 30, labelMulti: 'join', labelQty: 'none', labelSeparator: ' / ', ...p })
 const items = [
@@ -56,6 +56,5 @@ describe('복제·가져오기 이름', () => {
     expect(b.endsWith(' 복사본 2')).toBe(true)
     expect(Array.from(b).length).toBe(40)
     expect(copyName('A', new Set())).toBe('A 복사본')
-    expect(uniqueImportName('A', new Set())).toBe('A')
   })
 })

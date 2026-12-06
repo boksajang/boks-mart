@@ -1,4 +1,4 @@
-/* 송장 만들기 · 송장 올리기 · 양식 편집기 — 색은 tokens.css 변수만 사용 */
+/* 송장 만들기 · 송장정보 등록 · 양식 편집기 — 색은 tokens.css 변수만 사용 */
 
 .inv-page .banner { flex: none; min-height: 36px; padding: 6px 14px; flex-wrap: wrap; row-gap: 4px; }
 .inv-page .banner .btn.sm { flex: none; }
@@ -62,7 +62,7 @@
 .inv-link-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 900px) { .inv-link-item { grid-template-columns: 20px 100px minmax(0, 1fr) 120px; } .inv-link-item .inv-link-name { display: none; } }
 
-/* ── 송장 올리기 ── */
+/* ── 송장정보 등록 ── */
 .upl-body { position: relative; }
 /* 파일이 열린 상태에서 끌어 오면 본문 전체를 덮는다 (뒤 내용이 비치지 않게) */
 .upl-drag-overlay {
@@ -212,6 +212,7 @@
 .tpl-list-head { flex-wrap: wrap; row-gap: 6px; }
 .tpl-list-foot { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 10px; border-top: 1px solid var(--border-subtle); background: var(--surface-sunken); }
 .tpl-list-foot .btn { flex: 1 1 auto; justify-content: center; }
+.tpl-list-foot .tpl-blank { flex: 0 0 auto; }
 
 /* 파일 끌어다 놓기 영역 (샘플 파일) */
 .inv-drop {
@@ -235,7 +236,11 @@
 .smp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 14px; }
 .smp-start { grid-column: 1 / -1; }
 .smp-opts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
-.smp-cols { border: 1px solid var(--border-subtle); border-radius: var(--radius); overflow: auto; max-height: min(46vh, 420px); }
+.smp-cols { border: 1px solid var(--border-subtle); border-radius: var(--radius); overflow: auto; max-height: min(38vh, 380px); flex: none; }
+.smp-file { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 7px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius); background: var(--surface-sunken); }
+.smp-file svg { flex: none; color: var(--accent-fg); }
+.smp-file .spacer { flex: 1; }
+.smp-foot-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .smp-head, .smp-row { display: grid; grid-template-columns: 34px minmax(110px, 1fr) minmax(170px, 1.2fr) minmax(80px, 0.7fr) minmax(90px, 0.9fr); gap: 6px; align-items: center; padding: 5px 8px; min-width: 560px; }
 .smp-head { position: sticky; top: 0; z-index: 1; background: var(--surface-2); color: var(--text-2); font-size: 0.85rem; font-weight: 600; }
 .smp-row { border-top: 1px solid var(--border-subtle); background: var(--surface); }
@@ -297,3 +302,23 @@
 .rr-wrap { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius); background: var(--surface); }
 .rr-hint { margin: 8px 2px 0; color: var(--text-3); font-size: 0.85rem; line-height: 1.5; }
 .tpl-cols-foot.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+
+/* 열 제목 행 고르기 (엑셀로 등록 · 결과 파일 양식 · 송장정보 등록) */
+.hrp { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.hrp.busy { opacity: 0.6; pointer-events: none; }
+.hrp-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-width: 0; }
+.hrp-bar .select { max-width: 100%; }
+.hrp-how { font-size: 0.86rem; min-width: 0; }
+.hrp-table { max-height: 212px; border: 1px solid var(--border-subtle); border-radius: var(--radius); }
+.hrp-table tbody tr { cursor: pointer; }
+.hrp-table tbody tr:hover td { background-color: var(--surface-2); }
+.hrp-table tbody tr.empty { cursor: default; }
+.hrp-table tbody tr.skip td { color: var(--text-3); }
+.hrp-table tbody tr.hdr td { background: var(--accent-tint); color: var(--text); font-weight: 700; }
+.hrp-table tbody tr.hdr td.upl-rowno { box-shadow: inset 3px 0 0 var(--accent); }
+.hrp-badge { display: inline-block; padding: 0 5px; border-radius: 3px; background: var(--accent); color: #fff; font-size: 0.72rem; font-weight: 700; line-height: 1.5; }
+.rt-spec-now { display: flex; align-items: center; height: 32px; padding: 0 10px; border: 1px dashed var(--border); border-radius: var(--radius); background: var(--surface-sunken); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.rt-colfield .select.need { border-color: var(--warn); background-color: var(--warn-tint); }
+.rtl-bar-hint { font-size: 0.86rem; min-width: 0; }
+.upl-hdrsel { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.upl-hdrsel .select { height: 28px; }

@@ -1,6 +1,6 @@
-// 송장 올리기 (6장, 6-1) — ① 파일 넣기 → ② 열 확인 → ③ 매칭 미리보기 → 발송처리 / 네이버 송장 수정 대기
+// 송장정보 등록 (6장, 6-1) — ① 파일 넣기 → ② 열 확인 → ③ 매칭 미리보기 → 발송처리 / 네이버 송장 수정 대기
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BookmarkPlus, ChevronDown, ChevronUp, FileUp, FolderOpen, History, RotateCcw, Save, Send, TriangleAlert, Upload, X } from 'lucide-react'
+import { BookmarkPlus, ChevronDown, ChevronUp, FileText, FileUp, FolderOpen, History, Printer, RotateCcw, Save, Send, TriangleAlert, Upload, X } from 'lucide-react'
 import { Tabs, TabBar, Toolbar, StatusBar } from '@/components/Layout'
 import { DataTable, type Column } from '@/components/DataTable'
 import { ContextMenu, type MenuState } from '@/components/ContextMenu'
@@ -11,7 +11,7 @@ import { api, copyText } from '@/lib/api'
 import { useApp } from '@/lib/app-context'
 import { useIpc } from '@/hooks/useIpc'
 import { CARRIERS, CARRIER_KEYS, carrierLabel, type CarrierKey } from '@shared/constants'
-import { fmtDateTime } from '@shared/format'
+import { fmtDateTime, josa } from '@shared/format'
 import {
   MATCH_VERDICT_LABEL,
   TRACKING_ROLE_LABEL,
@@ -31,7 +31,8 @@ import { LinkPackageDialog, ManualTrackingDialog, TrackingPickerDialog } from '.
 import DispatchResultPanel, { countResults } from './invoice/DispatchResultPanel'
 import FixQueuePanel from './invoice/FixQueuePanel'
 import { ResultFilePreview } from './invoice/ResultFilePreview'
-import { SaveAsTemplateDialog, specOf } from './invoice/ResultTemplateDialog'
+import { SaveAsTemplateDialog, headerRowToSave, specOf } from './invoice/ResultTemplateDialog'
+import { HeaderRowSelect } from './invoice/HeaderRowPicker'
 import { isFileDrag } from './invoice/FileDrop'
 import './invoice/invoice.css'
 
@@ -142,8 +143,8 @@ export default function InvoiceUploadPage() {
     [carrier]
   )
 
-  /** templateId: 생략 = 기본 양식·자동 선택 / null = 자동 감지 / 번호 = 그 양식 */
-  const openFile = async (path: string, c: CarrierKey = carrier, templateId?: number | null) => {
+  /** templateId: 생략 = 기본 양식·자동 선택 / null = 자동 감지 / 번호 = 그 양식. headerRow: 직접 고른 열 제목 행 */
+  const openFile = async (path: string, c: CarrierKey = carrier, templateId?: number | null, headerRow?: number) => {
     if (!/\.(xlsx?|csv)$/i.test(path)) return toast({ level: 'warn', message: 'xls, xlsx, csv 파일만 올릴 수 있습니다.' })
     setBusy('read')
     setResult(null)
@@ -151,10 +152,13 @@ export default function InvoiceUploadPage() {
     setLastReport(null)
     setFilter(null)
     try {
-      const info = await api('invoice:readResult', { path, carrier: c, templateId })
+      const info = await api('invoice:readResult', { path, carrier: c, templateId, headerRow: headerRow ?? null })
       const nc: Cols = { trackingCol: info.detected.trackingCol, keyCol: info.detected.keyCol, printedAtCol: info.detected.printedAtCol, nameCol: info.detected.nameCol }
       setFile(info)
       setCols(nc)
+      // 택배사는 네이버 발송처리에 쓰이므로 자동으로 바꾸지 않고 알리기만 한다
+      if (templateId === undefined && headerRow === undefined && info.carrierGuess && info.carrierGuess !== c)
+        toast({ level: 'warn', message: `파일 이름으로 보면 ${carrierLabel(info.carrierGuess)} 결과 파일 같습니다. 택배사가 ${josa(carrierLabel(c), '으로/로')} 되어 있으니 확인해 주세요.` })
       setManualLinks({})
       setManualTracking({})
       setOverrides({})
@@ -210,7 +214,7 @@ export default function InvoiceUploadPage() {
 
   const specs = () => {
     if (!file || cols.trackingCol === null || cols.keyCol === null) return null
-    return { keyCol: specOf(cols.keyCol, file), trackingCol: specOf(cols.trackingCol, file), nameCol: cols.nameCol !== null ? specOf(cols.nameCol, file) : null }
+    return { keyCol: specOf(cols.keyCol, file), trackingCol: specOf(cols.trackingCol, file), nameCol: cols.nameCol !== null ? specOf(cols.nameCol, file) : null, headerRow: headerRowToSave(file) }
   }
 
   /** 결과 양식 고르기 — 바로 다시 읽어 적용 */
@@ -500,6 +504,29 @@ export default function InvoiceUploadPage() {
     }
   }
 
+  // ── 결과: 이번에 발송한 주문으로 피킹 리스트·주문 내역서 출력 (발송완료 탭에서는 이번 묶음을 가려낼 수 없음) ──
+  const dispatchedIds = useMemo(
+    () => (result ? [...new Set(result.view.groups.flatMap((g) => g.items.filter((i) => i.result === 'success').map((i) => i.productOrderId)))] : []),
+    [result]
+  )
+  const printDispatched = async (kind: 'picking' | 'orderSheet') => {
+    const label = kind === 'picking' ? '피킹 리스트' : '주문 내역서'
+    if (!dispatchedIds.length) {
+      toast({ level: 'warn', message: `이번에 발송처리된 주문이 없어 ${label}를 출력할 수 없습니다.` })
+      return
+    }
+    setBusy(kind)
+    try {
+      const r = await api(kind === 'picking' ? 'orders:printPicking' : 'orders:printOrderSheet', { productOrderIds: dispatchedIds })
+      if (!r.opened) toast({ level: 'warn', message: `출력할 주문이 없습니다.${r.excludedCancel ? ` (취소요청 ${r.excludedCancel}건 제외)` : ''}` })
+      else if (r.excludedCancel) toast({ level: 'info', message: `취소요청이 있는 ${r.excludedCancel}건은 ${label}에서 제외했습니다.` })
+    } catch (e) {
+      errorToast(e, `${label}를 출력하지 못했습니다.`)
+    } finally {
+      setBusy(null)
+    }
+  }
+
   const saveReport = async () => {
     if (!result) return
     try {
@@ -538,7 +565,7 @@ export default function InvoiceUploadPage() {
           value={tab}
           onChange={setTab}
           tabs={[
-            { id: 'upload', label: '송장 올리기' },
+            { id: 'upload', label: '송장정보 등록' },
             { id: 'fix', label: '네이버 송장 수정 대기', count: pendingFix, tone: 'red' }
           ]}
         />
@@ -582,6 +609,12 @@ export default function InvoiceUploadPage() {
               <>
                 <button className="btn" onClick={() => void retryFailed()} disabled={!!busy || !result.view.groups.some((g) => g.result === 'fail' || g.result === 'partial')}>
                   <RotateCcw size={15} /> 실패 건 다시 시도
+                </button>
+                <button className="btn" onClick={() => void printDispatched('picking')} disabled={!!busy || !dispatchedIds.length} title={`이번에 발송처리한 주문 ${dispatchedIds.length}건으로 피킹 리스트를 출력합니다`}>
+                  <Printer size={15} /> <span className="lbl-c">피킹 리스트</span>
+                </button>
+                <button className="btn" onClick={() => void printDispatched('orderSheet')} disabled={!!busy || !dispatchedIds.length} title={`이번에 발송처리한 주문 ${dispatchedIds.length}건으로 주문 내역서를 출력합니다 (포장 1개당 1장)`}>
+                  <FileText size={15} /> <span className="lbl-c">주문 내역서</span>
                 </button>
                 <button className="btn" onClick={() => void saveReport()} disabled={!!busy}>
                   <Save size={15} /> 발송 결과 리포트 저장
@@ -715,8 +748,12 @@ export default function InvoiceUploadPage() {
                   <ColSelect label="고유번호 열" value={cols.keyCol} file={file} onChange={(v) => changeCol('keyCol', v)} by={file.detectedBy.key} />
                   <ColSelect label="이름 열" value={cols.nameCol} file={file} onChange={(v) => changeCol('nameCol', v)} by={file.detectedBy.name} optional title="수취인 이름 — 주문 이름과 다르면 체크를 해제합니다" />
                   <ColSelect label="출력시각 열" value={cols.printedAtCol} file={file} onChange={(v) => changeCol('printedAtCol', v)} optional />
+                  <span className="upl-hdrsel">
+                    <span className="faint nowrap">제목 행</span>
+                    <HeaderRowSelect rows={file.topRows} value={file.headerRow} width={180} className="sm" disabled={!!busy} onChange={(r) => void openFile(file.path, carrier, file.template?.id ?? null, r)} />
+                  </span>
                   <span className="faint nowrap">
-                    {file.headerRow >= 0 ? `제목 ${file.headerRow + 1}행` : '제목 행 없음'} · 자리수 {match?.digitsMin ?? file.digitsMin}~{match?.digitsMax ?? file.digitsMax}
+                    자리수 {match?.digitsMin ?? file.digitsMin}~{match?.digitsMax ?? file.digitsMax}
                   </span>
                 </div>
                 {file.templateNote && (

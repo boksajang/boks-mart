@@ -1,4 +1,4 @@
-// 주문 화면 (4장) — 탭·필터·발주확인·발송지연·취소 승인·피킹 리스트·배송지 변경
+// 주문 화면 (4장) — 탭·필터·발주확인·발송지연·취소 승인·피킹 리스트·주문 내역서·배송지 변경
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Ban, CheckCheck, Clock, Copy, Download, ExternalLink, FileText, ListChecks, MapPin, Printer, RefreshCw, Send, Truck } from 'lucide-react'
 import { DataTable, type DataTableHandle } from '@/components/DataTable'
@@ -11,7 +11,7 @@ import { useIpc } from '@/hooks/useIpc'
 import { api, copyText } from '@/lib/api'
 import { useApp } from '@/lib/app-context'
 import { ORDER_UI_STATUS_LABEL, SELLER_CENTER_URLS, type OrderUiStatus } from '@shared/constants'
-import { won } from '@shared/format'
+import { fmtDateTime, won } from '@shared/format'
 import type { ActionOutcomeDto } from '@shared/ipc/naver'
 import { ORDERS_TABS, TAB_STATUSES, type OrderRow, type OrdersTab, type PrepareActionRes } from '@shared/ipc/orders'
 import { MultiSelect } from '@/components/MultiSelect'
@@ -37,7 +37,7 @@ const DEFAULT_PERIODS: Record<OrdersTab, PeriodValue> = {
 const realIds = (s: Set<string>) => [...s].filter((id) => !id.startsWith(GROUP_PREFIX))
 
 export default function OrdersPage() {
-  const { nav, navigate, badges, sync } = useApp()
+  const { nav, navigate, badges, sync, settings } = useApp()
   const dialog = useDialog()
   const toast = useToast()
   const tableRef = useRef<DataTableHandle<TRow>>(null)
@@ -60,6 +60,8 @@ export default function OrdersPage() {
   const [delayPrep, setDelayPrep] = useState<PrepareActionRes | null>(null)
   /** 대시보드 '주소 확인 필요'에서 이동: 충돌 건만 보기 */
   const [conflictOnly, setConflictOnly] = useState(false)
+  /** 발송완료 탭: 마지막 발송처리 묶음만 보기 */
+  const [lastOnly, setLastOnly] = useState(false)
   /** 신규 탭에서 사용자가 해제한 행 — 같은 화면 동안 유지 */
   const uncheckedRef = useRef<Set<string>>(new Set())
 
@@ -78,7 +80,12 @@ export default function OrdersPage() {
   const range = periodRange(periods[tab])
   const tabStatuses = TAB_STATUSES[tab]
   const pickedStatuses = tabStatuses ? (statuses[tab] ?? []) : []
-  const q = useIpc('orders:list', { tab, from: range.from, to: range.to, search: search.trim(), products, statuses: pickedStatuses }, { scopes: ['orders', 'packages'] })
+  const lastDispatch = tab === 'shipped' && lastOnly
+  const q = useIpc(
+    'orders:list',
+    { tab, from: range.from, to: range.to, search: search.trim(), products, statuses: pickedStatuses, ...(lastDispatch ? { lastDispatch: true } : {}) },
+    { scopes: ['orders', 'packages'] }
+  )
   const data = q.data && q.data.tab === tab ? q.data : undefined
   const rows = useMemo(() => (data?.rows ?? []).filter((r) => !conflictOnly || r.addressBadge === 'conflict'), [data, conflictOnly])
   const rowById = useMemo(() => new Map(rows.map((r) => [r.productOrderId, r])), [rows])
@@ -181,7 +188,8 @@ export default function OrdersPage() {
     run('sync', async () => {
       try {
         const r = await api('sync:run', { reason: 'manual' })
-        if (r.error) toast({ level: 'error', title: '주문 가져오기 실패', message: r.error, action: { label: '처리 내역 보기', navigate: { page: 'jobs' } } })
+        if (r.error && settings?.testMode?.naverLock) toast({ level: 'warn', title: '테스트 모드', message: r.error })
+        else if (r.error) toast({ level: 'error', title: '주문 가져오기 실패', message: r.error, action: { label: '처리 내역 보기', navigate: { page: 'jobs' } } })
         else toast({ level: 'success', message: `주문을 가져왔습니다. 새 주문 ${r.newOrders}건 · 취소요청 ${r.newCancelRequests}건 · 변경 ${r.changed}건` })
       } catch (e) {
         reportError('주문 가져오기', e)
@@ -303,9 +311,21 @@ export default function OrdersPage() {
       await q.reload()
     })
 
+  /** 출력 대상 — 고른 주문 / 없으면 배송준비 탭 전체·발송완료 탭은 '최종 발송건만'일 때 그 목록 전체 */
+  const canPrintAll = tab === 'ready' || lastDispatch
+  const printIds = () => (selIds.length ? selIds : canPrintAll ? rows.map((r) => r.productOrderId) : [])
+  const printTitle = (what: string, extra = '') =>
+    selIds.length
+      ? `고른 주문으로 ${what}를 출력합니다${extra}`
+      : tab === 'ready'
+        ? `배송준비 주문 전체로 ${what}를 출력합니다${extra}`
+        : lastDispatch
+          ? `최종 발송건 전체로 ${what}를 출력합니다${extra}`
+          : `출력할 주문을 고르거나 '최종 발송건만'을 켜 주세요`
+
   const doPicking = () =>
     run('picking', async () => {
-      const ids = selIds.length ? selIds : rows.map((r) => r.productOrderId)
+      const ids = printIds()
       if (!ids.length) {
         toast({ level: 'warn', message: '피킹 리스트에 넣을 주문이 없습니다.' })
         return
@@ -316,6 +336,23 @@ export default function OrdersPage() {
         else if (r.excludedCancel) toast({ level: 'info', message: `취소요청 ${r.excludedCancel}건은 피킹 리스트에서 제외했습니다.` })
       } catch (e) {
         reportError('피킹 리스트 출력', e)
+      }
+    })
+
+  /** 주문 내역서 — 포장 1개당 1장 */
+  const doOrderSheet = () =>
+    run('orderSheet', async () => {
+      const ids = printIds()
+      if (!ids.length) {
+        toast({ level: 'warn', message: '주문 내역서를 출력할 주문을 골라 주세요.' })
+        return
+      }
+      try {
+        const r = await api('orders:printOrderSheet', { productOrderIds: ids })
+        if (!r.opened) toast({ level: 'warn', message: `출력할 주문이 없습니다.${r.excludedCancel ? ` (취소요청 ${r.excludedCancel}건 제외)` : ''}` })
+        else if (r.excludedCancel) toast({ level: 'info', message: `취소요청이 있는 ${r.excludedCancel}건은 주문 내역서에서 제외했습니다.` })
+      } catch (e) {
+        reportError('주문 내역서 출력', e)
       }
     })
 
@@ -422,7 +459,25 @@ export default function OrdersPage() {
       </TabBar>
 
       <Toolbar>
-        <PeriodFilter label={dateLabel} value={periods[tab]} onChange={(v) => setPeriods((p) => ({ ...p, [tab]: v }))} />
+        {tab === 'shipped' && (
+          <Checkbox
+            checked={lastOnly}
+            onChange={(v) => {
+              setLastOnly(v)
+              setSelected(new Set())
+            }}
+            disabled={!data?.lastDispatch && !lastOnly}
+            title={
+              data?.lastDispatch
+                ? `마지막 발송처리(처리 내역 #${data.lastDispatch.jobId}, ${fmtDateTime(data.lastDispatch.at)})에서 발송된 주문만 봅니다. 켜면 기간 조건은 쓰지 않습니다.`
+                : '발송처리한 기록이 없습니다'
+            }
+          >
+            최종 발송건만
+            {data?.lastDispatch && <span className="faint ord-last-info">{fmtDateTime(data.lastDispatch.at)} · {data.lastDispatch.count.toLocaleString('ko-KR')}건</span>}
+          </Checkbox>
+        )}
+        {!lastDispatch && <PeriodFilter label={dateLabel} value={periods[tab]} onChange={(v) => setPeriods((p) => ({ ...p, [tab]: v }))} />}
         <SearchInput value={search} onChange={setSearch} placeholder="주문자·수취인·연락처 끝 4자리·상품·주문번호" width={250} />
         <ProductFilter value={products} onChange={setProducts} />
         {tabStatuses && (
@@ -445,8 +500,8 @@ export default function OrdersPage() {
           </button>
         )}
         {(tab === 'new' || tab === 'ready') && (
-          <button className="btn" onClick={() => void openDelay()} disabled={!!busy || !selIds.length}>
-            <Clock size={14} /> 발송지연 처리
+          <button className="btn" onClick={() => void openDelay()} disabled={!!busy || !selIds.length} title="발송지연 처리">
+            <Clock size={14} /> <span className="lbl-c">발송지연 처리</span>
           </button>
         )}
         {tab === 'ready' && (
@@ -464,10 +519,15 @@ export default function OrdersPage() {
             </button>
           </>
         )}
-        {tab !== 'cancel' && (
-          <button className="btn" onClick={() => void doPicking()} disabled={!!busy || !rows.length} title={selIds.length ? '선택한 주문으로 출력합니다' : '현재 탭의 주문 전체로 출력합니다'}>
-            <Printer size={14} /> 피킹 리스트
-          </button>
+        {(tab === 'ready' || tab === 'shipped') && (
+          <>
+            <button className="btn" onClick={() => void doPicking()} disabled={!!busy || !rows.length || (!selIds.length && !canPrintAll)} title={printTitle('피킹 리스트')}>
+              <Printer size={14} /> <span className="lbl-c">피킹 리스트</span>
+            </button>
+            <button className="btn" onClick={() => void doOrderSheet()} disabled={!!busy || !rows.length || (!selIds.length && !canPrintAll)} title={printTitle('주문 내역서', ' (포장 1개당 1장)')}>
+              <FileText size={14} /> <span className="lbl-c">주문 내역서</span>
+            </button>
+          </>
         )}
       </Toolbar>
 

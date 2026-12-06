@@ -1,4 +1,4 @@
-// 송장 올리기 — 결과 파일 열 감지(xlsx·xls·CP949 csv), 판정(정상·여러 박스·재출력 의심·매칭 실패·취소요청·송장 변경), 저장
+// 송장정보 등록 — 결과 파일 열 감지(xlsx·xls·CP949 csv), 판정(정상·여러 박스·재출력 의심·매칭 실패·취소요청·송장 변경), 저장
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'

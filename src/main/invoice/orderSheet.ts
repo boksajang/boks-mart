@@ -1,7 +1,12 @@
 // 주문 내역서 — 포장 1개당 A4 1장, 포장 전 체크리스트. 흰 바탕·검은 글자(PRINT_BASE_CSS)
+// 주문 화면(배송준비·발송완료)에서 출력한다. 포장 전 주문은 주문번호 단위로 한 장.
 // 배송비는 품목별이 아니라 상단에 한 번만 표시한다. 금액은 결제금액(할인 후, 남은 금액).
 import { selectIn } from '../db'
-import { escHtml as esc, fmtDateTime, fmtTel, won as wonNum } from '@shared/format'
+import { UserError } from '../ipc'
+import { openPrintPreview } from '../print/printer'
+import { getSettings } from '../services/config'
+import { sheetPackageRows } from './packages'
+import { escHtml as esc, fmtDateTime, fmtTel, stampTokens, won as wonNum } from '@shared/format'
 import { DELIVERY_ATTRIBUTE } from '@shared/constants'
 import type { PackageLine, PackageRow } from '@shared/ipc/invoice'
 
@@ -169,7 +174,7 @@ export function buildOrderSheetHtml(sheets: OrderSheet[], opts: { storeName: str
   <div class="os-top"><span>(${i + 1} / ${sheets.length}) ${honor(s.receiverName)}</span><span>출력 ${esc(printedAt)}</span></div>
   <h1>주문 내역서</h1>
   <table class="os-info">
-    <tr><th>주문일시</th><td>${esc(fmtDateTime(s.orderedAt))}</td><th>구매처</th><td>${store}</td><th>포장번호</th><td><b>${esc(s.packageNo)}</b>${s.orderIds.length > 1 ? `<span class="bundle">합 ${s.orderIds.length}</span>` : ''}</td></tr>
+    <tr><th>주문일시</th><td>${esc(fmtDateTime(s.orderedAt))}</td><th>구매처</th><td>${store}</td><th>포장번호</th><td>${s.packageNo ? `<b>${esc(s.packageNo)}</b>` : '–'}${s.orderIds.length > 1 ? `<span class="bundle">합 ${s.orderIds.length}</span>` : ''}</td></tr>
     <tr><th>주문고객</th><td class="big">${honor(s.ordererName)}</td><th>연락처</th><td>${esc(s.ordererTel)}</td><th rowspan="2">주문번호</th><td rowspan="2" class="ids">${s.orderIds.map((o) => `<div>${esc(o)}</div>`).join('')}</td></tr>
     <tr><th>받는분</th><td class="big">${honor(s.receiverName)}</td><th>연락처</th><td>${tels}</td></tr>
     <tr><th>배송비</th><td class="fee"${delivery.length ? '' : ' colspan="5"'}>${esc(s.fee)}</td>${delivery.length ? `<th>배송</th><td colspan="3"><b>${esc(delivery.join(' · '))}</b></td>` : ''}</tr>
@@ -185,4 +190,20 @@ export function buildOrderSheetHtml(sheets: OrderSheet[], opts: { storeName: str
 </section>`
     })
     .join('')
+}
+
+/** IPC: 주문 화면에서 고른 상품주문 → 주문 내역서 미리보기. 취소요청이 있는 묶음은 출력하지 않는다 */
+export function printOrderSheets(productOrderIds: string[]): { opened: boolean; count: number; excludedCancel: number } {
+  if (!productOrderIds.length) throw new UserError('주문 내역서에 넣을 주문을 선택해 주세요.')
+  const { rows, excludedCancel } = sheetPackageRows(productOrderIds)
+  if (!rows.length) return { opened: false, count: 0, excludedCancel }
+  const s = getSettings()
+  const t = stampTokens()
+  openPrintPreview({
+    title: '주문 내역서',
+    bodyHtml: buildOrderSheetHtml(loadOrderSheets(rows), { storeName: s.print.storeName.trim(), thanksMessage: s.print.thanksMessage }),
+    css: ORDER_SHEET_CSS,
+    defaultFileName: `주문내역서_${t.YYMMDD}_${t.HHmm}`
+  })
+  return { opened: true, count: rows.length, excludedCancel }
 }

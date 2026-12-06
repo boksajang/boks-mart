@@ -5,6 +5,7 @@ import { log } from '../logger'
 import { getSettings } from '../services/config'
 import { recordJob } from '../services/jobs'
 import { refreshBadges } from '../services/status'
+import { isNaverLocked, TEST_MODE_LABEL } from '../services/testMode'
 import { readCredentials, MSG_NOT_CONFIGURED, MSG_UNREADABLE } from './auth'
 import { DAY_MS, dayWindows, fetchConditional, fetchLastChanged, queryDetailsAll, type RangeType } from './api'
 import { NaverApiError } from './errors'
@@ -21,6 +22,8 @@ export interface SyncSummary {
 }
 
 type SyncReason = 'startup' | 'timer' | 'manual' | 'restore'
+
+export const MSG_TEST_MODE = `${TEST_MODE_LABEL} 중이라 주문을 가져오지 않습니다. 앱에서 시험한 내용이 네이버 값으로 되돌아가지 않게 막았습니다.`
 
 /** 직전 수집과 겹치게 시작하는 시간 (누락 방지) */
 const OVERLAP_MS = 5 * 60 * 1000
@@ -44,6 +47,11 @@ export function isSyncRunning(): boolean {
 /** 변경 목록 → 상세 → DB upsert. 동시에 두 번 돌지 않게 내부에서 잠금(진행 중이면 그 결과를 함께 기다림) */
 export async function runSync(reason: SyncReason = 'manual'): Promise<SyncSummary> {
   if (current) return current
+  // 테스트 모드: 다시 가져오면 앱에서 시험 처리한 상태·테스트용으로 바꾼 정보가 네이버 값으로 덮어써진다
+  if (isNaverLocked()) {
+    log.info(`주문 수집 건너뜀 (${reason}) — ${TEST_MODE_LABEL}`)
+    return { changed: 0, newOrders: 0, newCancelRequests: 0, error: MSG_TEST_MODE }
+  }
   current = doSync(reason).finally(() => {
     current = null
   })
@@ -59,7 +67,7 @@ export function scheduleAutoSync(): void {
   } catch {
     minutes = 0
   }
-  if (!minutes || minutes <= 0) return
+  if (!minutes || minutes <= 0 || isNaverLocked()) return
   timer = setInterval(() => {
     const cred = readCredentials()
     if (!cred || cred === 'unreadable') return

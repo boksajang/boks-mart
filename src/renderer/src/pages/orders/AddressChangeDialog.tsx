@@ -165,7 +165,7 @@ export default function AddressChangeDialog({ open, productOrderIds, onClose }: 
         <div className="ord-done">
           <div className="ord-done-head">
             <CheckCircle2 size={18} className="text-accent" />
-            <span>앱 안의 배송지를 바꿨습니다. 택배 엑셀·포장 확인표에 새 주소가 들어갑니다.</span>
+            <span>앱 안의 배송지를 바꿨습니다. 택배 엑셀·주문 내역서에 새 주소가 들어갑니다.</span>
           </div>
           <div className="ord-notice">
             <div className="ord-notice-title">스마트스토어센터에도 수정하세요</div>

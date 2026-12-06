@@ -1,27 +1,23 @@
-// 송장 도메인 IPC 등록 — 송장 만들기·송장 올리기·택배 엑셀 양식·포장 확인표·송장 변경
+// 송장 도메인 IPC 등록 — 송장 만들기·송장정보 등록·택배 엑셀 양식·송장 변경
 import path from 'node:path'
 import { handle, notifyChanged, toast } from '../ipc'
 import { toAppRelative } from '../appPaths'
 import { refreshBadges } from '../services/status'
 import { log } from '../logger'
 import { bundleAllCandidates, bundlePackages, listPackages, loadReadyOrders, unbundlePackages, updatePackages } from './packages'
-import { deleteTemplate, duplicateTemplate, ensurePresets, exportTemplatesForFile, importExportTemplates, listTemplates, resetPreset, saveTemplate } from './templates'
+import { deleteTemplate, duplicateTemplate, ensurePresets, listTemplates, resetPreset, saveTemplate } from './templates'
 import { defaultExportPath, exportPackages, selectExportRows, withExportExt } from './exportExcel'
 import { dialog } from 'electron'
 import { getSettings } from '../services/config'
-import { printPacking } from './packing'
 import {
   deleteResultTemplate,
   duplicateResultTemplate,
-  importResultTemplates,
   listResultTemplates,
   readResultInfo,
-  resultTemplatesForFile,
   saveResultTemplate,
   setDefaultResultTemplate
 } from './resultTemplates'
 import { readSampleTemplate } from './sampleColumns'
-import { openTemplateFile, saveTemplateFile } from './templateFileIo'
 import { matchResultFile } from './matching'
 import { dispatchUpload, getRetryJob, saveDispatchReport, saveUpload } from './upload'
 import { changeTracking, getTrackingInfo, listFixQueue, markFixDone } from './tracking'
@@ -86,7 +82,6 @@ export function register(): void {
     changed('packages', 'jobs')
     return r
   })
-  handle('invoice:printPacking', ({ packageNos }) => printPacking(packageNos))
 
   // ── 택배 엑셀 양식 ──
   handle('invoice:templates', () => listTemplates())
@@ -110,16 +105,7 @@ export function register(): void {
     return r
   })
 
-  handle('invoice:templateFromSample', ({ path: p }) => readSampleTemplate(p))
-  handle('invoice:templateExportFile', async ({ ids }, { win }) => saveTemplateFile(win, 'export', exportTemplatesForFile(ids ?? [])))
-  handle('invoice:templateImportFile', async (req, { win }) => {
-    const f = await openTemplateFile(win, 'export', req?.path)
-    if (!f) return { canceled: true, imported: [], skipped: [] }
-    const r = importExportTemplates(f.items)
-    if (r.imported.length) notifyChanged('settings')
-    log.info(`택배 엑셀 양식 가져오기: ${r.imported.length}개 추가, ${r.skipped.length}개 건너뜀 (${path.basename(f.file)})`)
-    return { canceled: false, ...r }
-  })
+  handle('invoice:templateFromSample', ({ path: p, headerRow }) => readSampleTemplate(p, headerRow))
 
   // ── 결과 파일 양식 ──
   handle('invoice:resultTemplates', (req) => listResultTemplates(req?.carrier ?? null))
@@ -142,18 +128,9 @@ export function register(): void {
     notifyChanged('settings')
     return r
   })
-  handle('invoice:resultTemplateExportFile', async ({ ids }, { win }) => saveTemplateFile(win, 'result', resultTemplatesForFile(ids ?? [])))
-  handle('invoice:resultTemplateImportFile', async (req, { win }) => {
-    const f = await openTemplateFile(win, 'result', req?.path)
-    if (!f) return { canceled: true, imported: [], skipped: [] }
-    const r = importResultTemplates(f.items)
-    if (r.imported.length) notifyChanged('settings')
-    log.info(`결과 파일 양식 가져오기: ${r.imported.length}개 추가, ${r.skipped.length}개 건너뜀 (${path.basename(f.file)})`)
-    return { canceled: false, ...r }
-  })
 
-  // ── 송장 올리기 ──
-  handle('invoice:readResult', ({ path: p, carrier, templateId }) => readResultInfo(p, carrier, templateId))
+  // ── 송장정보 등록 ──
+  handle('invoice:readResult', ({ path: p, carrier, templateId, headerRow }) => readResultInfo(p, carrier, templateId, headerRow))
   handle('invoice:match', (req) => matchResultFile(req))
   handle('invoice:saveUpload', ({ filePath, carrier, rows }) => {
     const r = saveUpload({ name: filePath ? path.basename(filePath) : '', stored: filePath ? toAppRelative(filePath) : null }, carrier, rows)

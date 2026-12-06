@@ -6,7 +6,9 @@ import { getSettings } from '../services/config'
 import { refreshBadges } from '../services/status'
 import { readCredentials } from './auth'
 import { approveCancel, confirmOrders, delayDispatch, refreshProductOrders } from './actions'
-import { runSync, scheduleAutoSync } from './sync'
+import { isNaverLocked, setTestMode, TEST_MODE_LABEL } from '../services/testMode'
+import { recordJob } from '../services/jobs'
+import { runSync, scheduleAutoSync, stopAutoSync } from './sync'
 import { broadcastStatus } from './state'
 
 export function register(): void {
@@ -26,6 +28,14 @@ export function register(): void {
     await refreshProductOrders(ids)
     refreshBadges()
   })
+  handle('naver:setTestMode', async (req) => {
+    const r = await setTestMode(!!req?.on)
+    if (r.on) stopAutoSync()
+    else scheduleAutoSync()
+    recordJob('SETTINGS', `${TEST_MODE_LABEL} ${r.on ? '켬' : '끔'}${r.on && r.backup ? ' · 시작 전 백업 생성' : ''}`)
+    broadcastStatus()
+    return r
+  })
 }
 
 /** 앱 준비 후 백그라운드 시작 작업 */
@@ -33,6 +43,11 @@ export async function onAppReady(): Promise<void> {
   broadcastStatus()
   const cred = readCredentials()
   const ready = cred !== null && cred !== 'unreadable'
+  if (isNaverLocked()) {
+    // 테스트 모드: 시작 수집·중단 작업 재조회·자동 새로고침 모두 하지 않는다
+    log.warn(`${TEST_MODE_LABEL} — 시작 수집·자동 새로고침을 하지 않습니다`)
+    return
+  }
   if (ready) {
     await reconcileInterruptedJobs()
     if (getSettings().collect.autoOnStart) {

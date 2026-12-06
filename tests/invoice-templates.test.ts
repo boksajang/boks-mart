@@ -1,4 +1,4 @@
-// 양식 — DB v1 결과 파일 규칙 → 결과 양식 변환, 결과 양식 CRUD·기본 1개, 샘플 열 추정, 양식 자동 선택, 양식 파일 가져오기 검사
+// 양식 — DB v1 결과 파일 규칙 → 결과 양식 변환, 결과 양식 CRUD·기본 1개, 샘플 열 추정, 양식 자동 선택, 열 제목 행 지정·택배사 추정
 import { beforeAll, describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -13,17 +13,14 @@ import {
   deleteResultTemplate,
   duplicateResultTemplate,
   getDefaultResultTemplate,
-  importResultTemplates,
   listResultTemplates,
   readResultInfo,
-  resultTemplatesForFile,
   saveResultTemplate,
   setDefaultResultTemplate
 } from '../src/main/invoice/resultTemplates'
 import { headerInfo } from '../src/main/invoice/resultFile'
 import { buildSampleColumns, findSampleHeader, guessFieldFromTitle, guessFieldFromValue } from '../src/main/invoice/sampleColumns'
-import { parseTemplateFile, serializeTemplateFile, uniqueImportName } from '../src/main/invoice/templateFile'
-import { cleanImportedTemplate, exportTemplatesForFile, importExportTemplates, listTemplates } from '../src/main/invoice/templates'
+import { carrierFromFileName } from '../src/shared/constants'
 import type { ResultTemplate } from '../src/shared/ipc/invoice'
 
 const OUT = path.resolve(__dirname, '..', '.dev', 'test-output', 'templates')
@@ -87,7 +84,8 @@ describe('result templates', () => {
       carrier: 'LOGEN',
       keyCol: '#3',
       trackingCol: '운송장번호',
-      nameCol: null
+      nameCol: null,
+      headerRow: null
     })
   })
 
@@ -189,6 +187,7 @@ describe('result templates', () => {
       keyCol,
       trackingCol,
       nameCol: null,
+      headerRow: null,
       isDefault: false,
       sortOrder: id,
       createdAt: '',
@@ -198,75 +197,84 @@ describe('result templates', () => {
     const titled = mk(1, '고유번호', '운송장번호')
     const numbered = mk(2, '#2', '#1')
     const tooWide = mk(3, '#2', '#9')
-    expect(autoPickTemplate([titled, numbered, tooWide], headerInfo(rowsNoHeader))?.id).toBe(2)
+    expect(autoPickTemplate([titled, numbered, tooWide], rowsNoHeader)?.id).toBe(2)
     const withHeader = [['운송장번호', '고유번호', '수하인명'], ...rowsNoHeader]
-    expect(autoPickTemplate([numbered, titled], headerInfo(withHeader))?.id).toBe(1)
+    expect(autoPickTemplate([numbered, titled], withHeader)?.id).toBe(1)
     // 이름 열까지 맞는 양식이 더 잘 맞는다
     const named = mk(4, '고유번호', '운송장번호', { nameCol: '수하인명' })
-    expect(autoPickTemplate([titled, named], headerInfo(withHeader))?.id).toBe(4)
+    expect(autoPickTemplate([titled, named], withHeader)?.id).toBe(4)
     // 기본이 맞으면 기본, 아무것도 안 맞으면 자동 감지
     expect(chooseTemplate(withHeader, undefined, [{ ...numbered, isDefault: true }, titled], null)).toMatchObject({ template: { id: 2 }, how: 'default' })
     expect(chooseTemplate([['송장', '키'], ['1', '2']], undefined, [titled], null)).toEqual({ template: null, how: null, note: null })
   })
 
-  it('exports and imports result template files with validation', () => {
-    const before = listResultTemplates()
-    const text = serializeTemplateFile('result', resultTemplatesForFile(before.map((t) => t.id)))
-    const items = parseTemplateFile('result', text)
-    expect(items).toHaveLength(before.length)
-    for (const t of before) deleteResultTemplate(t.id)
-    saveResultTemplate({ name: '로젠 관리번호', carrier: 'LOGEN', keyCol: '고유번호', trackingCol: '송장번호' })
-
-    const r = importResultTemplates([
-      ...items,
-      { name: '잘못된 택배사', carrier: 'UPS', keyCol: 'a', trackingCol: 'b' },
-      { name: '열 없음', carrier: 'LOGEN', keyCol: '', trackingCol: 'b' },
-      'not-an-object'
-    ])
-    expect(r.imported).toHaveLength(items.length)
-    expect(r.skipped.map((s) => [s.index, s.name])).toEqual([
-      [items.length + 1, '잘못된 택배사'],
-      [items.length + 2, '열 없음'],
-      [items.length + 3, '(형식 오류)']
-    ])
-    expect(r.skipped[0].reason).toContain('택배사')
-    expect(r.skipped[1].reason).toContain('고유번호 열')
-    const names = listResultTemplates('LOGEN').map((t) => t.name)
-    expect(names).toContain('로젠 관리번호 (가져옴)')
-    // 파일에서 기본이던 양식: 그 택배사에 기본이 없을 때만 기본
-    expect(getDefaultResultTemplate('LOGEN')?.name).toBe('로젠 관리번호 (가져옴)')
-    expect(getDefaultResultTemplate('CJ')?.name).toBe('다른 택배사')
+  it('uses the header row stored on a template when picking and detecting', () => {
+    // 위에 안내 줄 2개 + 제목 행, 제목 낱말이 없어 자동 감지로는 제목 행을 못 찾는 파일
+    const rows = [
+      ['2026-12-06 출력분'],
+      ['총 2건'],
+      ['A코드', 'B코드', '받을이'],
+      ['412300000001', '261124-001', '홍길동'],
+      ['412300000002', '261124-002', '김영희']
+    ]
+    const mk = (id: number, headerRow: number | null): ResultTemplate => ({
+      id, name: `H${id}`, carrier: 'LOGEN', keyCol: 'B코드', trackingCol: 'A코드', nameCol: '받을이', headerRow, isDefault: false, sortOrder: id, createdAt: '', updatedAt: ''
+    })
+    expect(headerInfo(rows).headerRow).toBe(-1)
+    expect(headerInfo(rows, 2)).toMatchObject({ headerRow: 2, titles: ['A코드', 'B코드', '받을이'] })
+    expect(headerInfo(rows, -1).headerRow).toBe(-1)
+    expect(headerInfo(rows, 99).headerRow).toBe(-1) // 범위 밖 = 자동 감지
+    expect(autoPickTemplate([mk(1, null)], rows)).toBeNull()
+    expect(autoPickTemplate([mk(1, null), mk(2, 2)], rows)?.id).toBe(2)
+    expect(chooseTemplate(rows, undefined, [{ ...mk(3, 2), isDefault: true }], null)).toMatchObject({ template: { id: 3 }, how: 'default' })
   })
 
-  it('rejects malformed template files', () => {
-    expect(() => parseTemplateFile('result', '{oops')).toThrow('JSON')
-    expect(() => parseTemplateFile('result', '[]')).toThrow('양식 파일이 아닙니다')
-    expect(() => parseTemplateFile('result', JSON.stringify({ format: 'something', version: 1, templates: [{}] }))).toThrow('결과 파일 양식 파일이 아닙니다')
-    expect(() => parseTemplateFile('result', serializeTemplateFile('export', [{ name: 'x' }]))).toThrow('택배 엑셀 양식 파일입니다')
-    expect(() => parseTemplateFile('export', serializeTemplateFile('result', [{ name: 'x' }]))).toThrow('결과 파일 양식 파일입니다')
-    expect(() => parseTemplateFile('result', JSON.stringify({ format: 'boks-mart/result-templates', version: 9, templates: [{}] }))).toThrow('새 버전')
-    expect(() => parseTemplateFile('result', JSON.stringify({ format: 'boks-mart/result-templates', version: 1, templates: [] }))).toThrow('가져올 양식이 없습니다')
-    expect(() => parseTemplateFile('result', JSON.stringify({ format: 'boks-mart/result-templates', version: 1, templates: Array(201).fill({}) }))).toThrow('200개')
-    expect(parseTemplateFile('result', '﻿' + serializeTemplateFile('result', [{ name: 'x' }]))).toEqual([{ name: 'x' }])
-    expect(uniqueImportName('a', new Set(['a', 'a (가져옴)']))).toBe('a (가져옴 2)')
-    expect(Array.from(uniqueImportName('가'.repeat(40), new Set(['가'.repeat(40)]))).length).toBeLessThanOrEqual(40)
+  it('saves header row on result templates and applies it when reading files', () => {
+    fs.mkdirSync(OUT, { recursive: true })
+    const file = writeXlsx('header-forced.xlsx', [
+      ['2026-12-06 출력분'],
+      ['총 2건'],
+      ['A코드', 'B코드', '받을이'],
+      ['412300000001', '261124-001', '홍길동'],
+      ['412300000002', '261124-002', '김영희']
+    ])
+
+    expect(() => cleanResultTemplateInput({ name: 'x', carrier: 'LOGEN', keyCol: 'a', trackingCol: 'b', headerRow: -2 })).toThrow('열 제목 행')
+    expect(cleanResultTemplateInput({ name: 'x', carrier: 'LOGEN', keyCol: 'a', trackingCol: 'b', headerRow: '' }).headerRow).toBeNull()
+    const t = saveResultTemplate({ name: '제목 3행 양식', carrier: 'HANJIN', keyCol: 'B코드', trackingCol: 'A코드', nameCol: '받을이', headerRow: 2 })
+    expect(t.headerRow).toBe(2)
+    expect(duplicateResultTemplate(t.id).headerRow).toBe(2)
+
+    const info = readResultInfo(file, 'HANJIN')
+    expect(info.template).toMatchObject({ id: t.id })
+    expect(info.headerRow).toBe(2)
+    expect(info.headerForced).toBe(true)
+    expect(info.detected).toMatchObject({ trackingCol: 0, keyCol: 1, nameCol: 2 })
+    expect(info.dataRowCount).toBe(2)
+    expect(info.topRows).toHaveLength(5)
+    // 사용자가 고른 제목 행이 양식 값보다 먼저
+    const user = readResultInfo(file, 'HANJIN', null, 2)
+    expect(user.template).toBeNull()
+    expect(user.headerRow).toBe(2)
+    expect(user.headerForced).toBe(true)
+    const auto = readResultInfo(file, 'HANJIN', null)
+    expect(auto.headerForced).toBe(false)
+    expect(auto.carrierGuess).toBeNull()
   })
 
-  it('imports export (courier excel) templates as user templates only', () => {
-    const presets = listTemplates().filter((t) => t.isPreset)
-    expect(presets.length).toBeGreaterThan(0)
-    const items = parseTemplateFile('export', serializeTemplateFile('export', exportTemplatesForFile([presets[0].id])))
-    expect(() => cleanImportedTemplate({ ...(items[0] as object), columns: [{ title: 'x', field: 'unknownField' }] })).toThrow('알 수 없습니다')
-    expect(() => cleanImportedTemplate({ ...(items[0] as object), fileType: 'pdf' })).toThrow('파일 형식')
-    expect(() => cleanImportedTemplate({ ...(items[0] as object), columns: [] })).toThrow('열이 없습니다')
-    const r = importExportTemplates([...items, { ...(items[0] as object), isPreset: true, name: '프리셋 흉내' }, { name: '', carrier: 'LOGEN' }])
-    expect(r.imported).toHaveLength(2)
-    expect(r.imported.every((t) => !t.isPreset)).toBe(true)
-    expect(r.imported[0].name).toBe(`${presets[0].name} (가져옴)`)
-    expect(r.imported[0].columns).toEqual(presets[0].columns)
-    expect(r.imported[1].name).toBe('프리셋 흉내')
-    expect(r.skipped).toHaveLength(1)
-    expect(listTemplates().filter((t) => t.isPreset)).toHaveLength(presets.length)
+  it('guesses the carrier from a file name', () => {
+    expect(carrierFromFileName('로젠_주문등록출력완료.xlsx')).toBe('LOGEN')
+    expect(carrierFromFileName('LOGEN-result.xls')).toBe('LOGEN')
+    expect(carrierFromFileName('CJ대한통운 일괄접수.xlsx')).toBe('CJ')
+    expect(carrierFromFileName('대한통운.csv')).toBe('CJ')
+    expect(carrierFromFileName('롯데택배_양식.xlsx')).toBe('LOTTE')
+    expect(carrierFromFileName('한진 업로드.xlsx')).toBe('HANJIN')
+    expect(carrierFromFileName('우체국 접수.xlsx')).toBe('EPOST')
+    expect(carrierFromFileName('경동 화물.xlsx')).toBe('KDEXP')
+    // 맥에서 받은 파일 이름(NFD)도
+    expect(carrierFromFileName('로젠.xlsx'.normalize('NFD'))).toBe('LOGEN')
+    expect(carrierFromFileName('주문목록.xlsx')).toBeNull()
+    expect(carrierFromFileName(null)).toBeNull()
   })
 })
 
@@ -335,8 +343,20 @@ describe('sample file → export template columns', () => {
     const titled = [['CJ대한통운 일괄접수 양식'], ['받는분', '주소', '연락처', '연락처', '수량'], ['홍길동', '서울 강남구 테헤란로 1', '010-1', '02-1', '1']]
     expect(findSampleHeader(titled)).toBe(1)
     const r = buildSampleColumns(titled, 'xls')
-    expect(r.skippedTopRows).toBe(1)
+    expect(r.headerIndex).toBe(1)
+    expect(r.topRows).toHaveLength(3)
     expect(r.columns.map((c) => c.field)).toEqual(['receiverName', 'address', 'receiverMobile', 'receiverTel', 'boxQty'])
+    // 사용자가 제목 행을 직접 고르면 그 행 기준으로 다시 맞춘다
+    const f0 = buildSampleColumns(titled, 'xls', 0)
+    expect(f0.headerIndex).toBe(0)
+    expect(f0.columns.map((c) => c.title)).toEqual(['CJ대한통운 일괄접수 양식'])
+    const none = buildSampleColumns(titled, 'xls', -1)
+    expect(none.headerRow).toBe(false)
+    expect(none.headerIndex).toBe(-1)
+    expect(none.columns.map((c) => c.title)).toEqual(['A열', 'B열', 'C열', 'D열', 'E열'])
+    // 범위 밖·빈 행은 자동 감지
+    expect(buildSampleColumns(titled, 'xls', 50).headerIndex).toBe(1)
+    expect(buildSampleColumns([[], ...titled], 'xls', 0).headerIndex).toBe(2)
 
     const noHeader = [
       ['261124-001', '홍길동', '010-1234-5678', '06236', '서울특별시 강남구 테헤란로 1', '1', '신용'],

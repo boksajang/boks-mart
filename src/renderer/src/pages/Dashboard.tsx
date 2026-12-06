@@ -137,7 +137,7 @@ export default function DashboardPage() {
                 <Truck size={15} />
                 네이버 송장 수정 필요 <b>{t.trackingFixPending.toLocaleString('ko-KR')}건</b>
                 <span className="an-alert-go">
-                  송장 올리기 <ArrowRight size={13} />
+                  송장정보 등록 <ArrowRight size={13} />
                 </span>
               </button>
             )}

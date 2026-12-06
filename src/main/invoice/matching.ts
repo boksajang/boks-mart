@@ -303,8 +303,8 @@ export function matchResultFile(req: MatchRequest): MatchResult {
   // 이름 열: 생략하면 열 제목으로 찾는다 (null이면 대조 안 함)
   let nameCol = req.nameCol
   if (nameCol === undefined) {
-    const d = detectColumns(grid.rows, { keyCol: `#${req.keyCol + 1}`, trackingCol: `#${req.trackingCol + 1}` })
-    nameCol = d.headerRow === req.headerRow ? d.nameCol : null
+    const d = detectColumns(grid.rows, { keyCol: `#${req.keyCol + 1}`, trackingCol: `#${req.trackingCol + 1}` }, null, req.headerRow)
+    nameCol = d.headerRow >= 0 ? d.nameCol : null
   }
   if (nameCol === req.keyCol || nameCol === req.trackingCol) nameCol = null
   const fileRows = extractFileRows(grid.rows, req.headerRow, req.trackingCol, req.keyCol, req.printedAtCol, nameCol)

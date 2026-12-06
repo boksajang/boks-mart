@@ -270,17 +270,29 @@ export interface HeaderInfo {
   titles: string[]
 }
 
-/** 제목 행 위치·열 수·열 제목 (제목 행이 없으면 제목은 빈 문자열) */
-export function headerInfo(rows: string[][]): HeaderInfo {
-  const headerRow = detectHeaderRow(rows)
+/** 사용자가 고른 제목 행 → 실제 행 (null·undefined = 자동 감지, -1 = 제목 행 없음, 범위를 벗어나면 자동 감지) */
+export function pickHeaderRow(rows: string[][], forced?: number | null): number {
+  if (forced === -1) return -1
+  if (typeof forced === 'number' && Number.isInteger(forced) && forced >= 0 && forced < rows.length) return forced
+  return detectHeaderRow(rows)
+}
+
+/** 제목 행 위치·열 수·열 제목 (제목 행이 없으면 제목은 빈 문자열). forced: 사용자가 고른 제목 행 */
+export function headerInfo(rows: string[][], forced?: number | null): HeaderInfo {
+  const headerRow = pickHeaderRow(rows, forced)
   const width = Math.max(0, ...rows.slice(0, 200).map((r) => r.length))
   const titles = Array.from({ length: width }, (_, i) => (headerRow >= 0 ? (rows[headerRow][i] ?? '') : ''))
   return { headerRow, width, titles }
 }
 
 /** 제목 행·송장번호 열·고유번호 열·출력시각 열·이름 열 감지 (순수 함수). specs가 있으면 그 열을 먼저 쓴다 */
-export function detectColumns(rows: string[][], specs: ColumnSpecs | null, digits: { digitsMin: number; digitsMax: number } | null = null): Detection {
-  const { headerRow, width, titles } = headerInfo(rows)
+export function detectColumns(
+  rows: string[][],
+  specs: ColumnSpecs | null,
+  digits: { digitsMin: number; digitsMax: number } | null = null,
+  forcedHeader?: number | null
+): Detection {
+  const { headerRow, width, titles } = headerInfo(rows, forcedHeader)
   const data = rows.slice(headerRow + 1, headerRow + 1 + 500).filter((r) => r.some((c) => c))
   const min = digits?.digitsMin ?? 10
   const max = digits?.digitsMax ?? 14

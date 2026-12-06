@@ -134,3 +134,6 @@ textarea.input { resize: vertical; min-height: 64px; padding-top: 6px; padding-b
 .ord-claim, .ord-change { padding: 10px 12px; border-top: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 5px; }
 .ord-claim:first-child, .ord-change:first-child { border-top: 0; }
 .ord-claim.danger { background: var(--danger-row); }
+
+/* 발송완료 탭: 최종 발송건만 — 묶음 시각·건수 */
+.ord-last-info { margin-left: 6px; white-space: nowrap; font-size: 0.86rem; }

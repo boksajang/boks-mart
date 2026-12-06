@@ -24,6 +24,18 @@ export interface OrdersListReq {
   products?: string[]
   /** 상태 필터 (발송완료·전체 탭만, TAB_STATUSES 안의 값). 비우면 탭 전체 */
   statuses?: OrderUiStatus[]
+  /** 발송완료 탭만: 마지막 발송처리(그 재시도 포함)에서 성공한 상품주문만. 켜면 기간 조건은 쓰지 않음 */
+  lastDispatch?: boolean
+}
+
+/** 마지막 발송처리 묶음 — 처리 내역의 발송처리 작업(재시도 포함) 기준 */
+export interface LastDispatchInfo {
+  /** 처음 발송처리 작업 번호 (처리 내역 #) */
+  jobId: number
+  /** 처음 발송처리 시각 (ISO) */
+  at: string
+  /** 성공한 상품주문 수 */
+  count: number
 }
 
 /** 배송지 배지: 앱에서 변경 / 변경 후 네이버에도 반영 / 네이버와 충돌(주소 확인 필요) */
@@ -108,6 +120,8 @@ export interface OrdersListRes {
   counts: Record<OrdersTab, number>
   /** 상태별 건수 — 기간·검색·상품 조건은 반영, 상태 필터는 반영하지 않음 (발송완료·전체 탭만) */
   statusCounts: Partial<Record<OrderUiStatus, number>>
+  /** 발송완료 탭만: 마지막 발송처리 묶음 정보 (없으면 null) */
+  lastDispatch?: LastDispatchInfo | null
 }
 
 export interface ProductFilterOption {
@@ -275,6 +289,8 @@ export interface OrdersApi {
   'orders:markAddressSynced': (req: { productOrderIds: string[]; synced: boolean }) => { updated: number }
   /** '주소 확인 필요' 해결 — app: 앱 주소 유지, naver: 네이버 주소 사용 */
   'orders:resolveAddressConflict': (req: { productOrderIds: string[]; use: 'app' | 'naver' }) => { resolved: number }
-  /** 피킹 리스트 출력 미리보기 창 열기 (주문·송장 만들기 화면 공용). 취소요청 건은 자동 제외 */
+  /** 피킹 리스트 출력 미리보기 창 열기 (주문 화면 배송준비 탭). 취소요청 건은 자동 제외 */
   'orders:printPicking': (req: { productOrderIds: string[] }) => { opened: boolean; excludedCancel: number }
+  /** 주문 내역서 — 포장에 들어 있으면 그 포장, 아니면 주문번호 단위로 1장씩 */
+  'orders:printOrderSheet': (req: { productOrderIds: string[] }) => { opened: boolean; count: number; excludedCancel: number }
 }

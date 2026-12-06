@@ -23,7 +23,7 @@ src/main/              Electron main
   print/printer.ts     openPrintPreview({title, bodyHtml, css, defaultFileName}), esc(), PRINT_BASE_CSS
   naver/               [A] API 클라이언트·수집·변경 호출·수수료
   orders/              [B] 주문 화면 서비스
-  invoice/             [C] 송장 만들기·올리기·택배 엑셀 양식(templates)·결과 파일 양식(resultTemplates)·양식 파일(templateFile)·포장 확인표
+  invoice/             [C] 송장 만들기·송장정보 등록·택배 엑셀 양식(templates, 엑셀로 등록 sampleColumns)·결과 파일 양식(resultTemplates)·주문 내역서
   analytics/           [D] 대시보드·현황·상품·처리 내역
   admin/               [E] 백업·복원·개인정보·초기 설정
 src/preload/           window.boks { invoke, on, pathForFile }

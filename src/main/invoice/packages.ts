@@ -323,6 +323,93 @@ export function getPackageRows(packageNos: string[] | null): PackageRow[] {
   return packageNos.map((n) => map.get(n)).filter((r): r is PackageRow => !!r)
 }
 
+/** 주문 내역서에 넣지 않는 상품주문 상태 (취소완료·결제대기) */
+const SHEET_SKIP_UI = ['CANCELED', 'WAITING']
+
+/**
+ * 주문 내역서용 포장 행 — 주문 화면에서 고른 상품주문 기준.
+ * 고른 상품주문이 포장(송장 만들기)에 들어 있으면 그 포장 그대로(합포장 포함), 아직 포장 전이거나 앱 밖에서 발송한 주문은
+ * 주문번호 단위로 묶는다(송장 만들기가 포장을 처음 만드는 기준과 같음). 같은 주문의 다른 상품주문도 함께 넣는다.
+ * 취소요청이 있는 묶음은 빼고 개수만 돌려준다. 순서: 요청 순서(주문 화면 정렬)
+ */
+export function sheetPackageRows(productOrderIds: string[]): { rows: PackageRow[]; excludedCancel: number } {
+  const ids = [...new Set(productOrderIds)]
+  if (!ids.length) return { rows: [], excludedCancel: 0 }
+  // 같은 주문의 상품주문까지 넓힌다
+  const orderOf = selectIn<{ product_order_id: string; order_id: string }>(ids, (ph) => `SELECT product_order_id, order_id FROM v_orders WHERE product_order_id IN ${ph}`)
+  const orderRank = new Map<string, number>()
+  const rankOfPo = new Map(ids.map((id, i) => [id, i]))
+  for (const r of orderOf) {
+    const i = rankOfPo.get(r.product_order_id)!
+    if (!orderRank.has(r.order_id) || orderRank.get(r.order_id)! > i) orderRank.set(r.order_id, i)
+  }
+  const orderIds = [...orderRank.keys()]
+  if (!orderIds.length) return { rows: [], excludedCancel: 0 }
+  const memberSql = (ph: string) => `
+    SELECT '' AS package_no, 0 AS pi_rowid, o.product_order_id, o.order_id, o.ui_status, o.claim_status, o.item_level,
+           o.product_name, o.option_display, o.line_display, o.item_label_name, o.quantity,
+           o.receiver_name, o.receiver_tel1, o.receiver_tel2, o.zip, o.addr1, o.addr2, o.delivery_memo,
+           o.address_conflict, o.payment_at, o.product_id, o.tracking_no, NULL AS last_addr_change
+    FROM v_orders o WHERE o.order_id IN ${ph}
+    ORDER BY o.payment_at, o.order_id, o.product_order_id`
+  const all = selectIn<MemberDbRow>(orderIds, memberSql).filter((m) => !SHEET_SKIP_UI.includes(m.ui_status))
+  // 상품주문 → 소속 포장 (해체되지 않은 것 중 가장 최근)
+  const pkgOf = new Map<string, string>()
+  const links = selectIn<{ product_order_id: string; package_no: string }>(
+    all.map((m) => m.product_order_id),
+    (ph) => `SELECT pi.product_order_id, pi.package_no FROM package_items pi JOIN packages p ON p.package_no = pi.package_no
+             WHERE p.dissolved_at IS NULL AND pi.product_order_id IN ${ph} ORDER BY p.created_at, p.package_no`
+  )
+  for (const l of links) pkgOf.set(l.product_order_id, l.package_no)
+
+  type Unit = { rank: number; row: PackageRow }
+  const units: Unit[] = []
+  const pkgNos = [...new Set(all.map((m) => pkgOf.get(m.product_order_id)).filter((v): v is string => !!v))]
+  const pkgRows = new Map(getPackageRows(pkgNos).map((r) => [r.packageNo, r]))
+  for (const no of pkgNos) {
+    const row = pkgRows.get(no)
+    if (!row || !row.productOrderIds.length) continue
+    const rank = Math.min(...row.orderIds.map((o) => orderRank.get(o) ?? Number.MAX_SAFE_INTEGER))
+    units.push({ rank, row })
+  }
+  // 포장에 없는 상품주문 → 주문번호 단위 (포장 전 표시: 포장번호 비움)
+  const loose = new Map<string, MemberDbRow[]>()
+  all.forEach((m, i) => {
+    if (pkgOf.has(m.product_order_id)) return
+    const arr = loose.get(m.order_id) ?? []
+    arr.push({ ...m, pi_rowid: i })
+    loose.set(m.order_id, arr)
+  })
+  const s = getSettings()
+  for (const [orderId, members] of loose) {
+    const virtual: PackageDbRow = {
+      package_no: '',
+      created_at: members[0].payment_at ?? '',
+      status: 'draft',
+      carrier: null,
+      box_qty: 1,
+      fare_type: s.shipping.fareType,
+      fare: null,
+      label_name: null,
+      delivery_memo: null,
+      bundled: 0,
+      exported_file: null,
+      exported_at: null,
+      export_count: 0,
+      export_template_id: null,
+      export_box_qty: null,
+      needs_reexport: 0,
+      tracking_applied: null,
+      dispatched_at: null,
+      dissolved_at: null
+    }
+    units.push({ rank: orderRank.get(orderId) ?? Number.MAX_SAFE_INTEGER, row: buildRow(virtual, members) })
+  }
+  units.sort((a, b) => a.rank - b.rank)
+  const excludedCancel = units.filter((u) => u.row.cancelRequested).length
+  return { rows: units.filter((u) => !u.row.cancelRequested).map((u) => u.row), excludedCancel }
+}
+
 /** 묶을 수 있는 포장인가 (발송 전·취소요청 없음) */
 function bundlable(r: PackageRow): boolean {
   return r.displayStatus !== 'dispatched' && r.status !== 'partial' && !r.cancelRequested && r.productOrderIds.length > 0

@@ -67,7 +67,9 @@ export function registerCoreIpc(): void {
   handle('win:openSettings', (section) => openSettingsWindow(section || undefined))
 
   handle('settings:get', () => getSettings())
-  handle('settings:update', (patch) => {
+  handle('settings:update', (rawPatch) => {
+    // 테스트 모드는 시작 전 백업이 함께 필요하므로 전용 채널(naver:setTestMode)로만 바꾼다
+    const { testMode: _ignored, ...patch } = rawPatch ?? {}
     const before = getSettings()
     const next = updateSettings(patch)
     const changedKeys = Object.keys(patch ?? {}).filter((k) => JSON.stringify((before as never)[k]) !== JSON.stringify((next as never)[k]))
@@ -142,7 +144,7 @@ function settingsSectionLabel(k: string): string {
       collect: '수집',
       shipping: '발송 기본값',
       export: '택배 엑셀',
-      upload: '송장 올리기',
+      upload: '송장정보 등록',
       print: '물품명·출력',
       sales: '매출·수수료',
       privacy: '개인정보·데이터',

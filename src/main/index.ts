@@ -22,6 +22,11 @@ import { APP_NAME } from '@shared/constants'
 // onAppReady 순서: 백업·개인정보 정리(admin) → 수집(naver) → 나머지
 const domains = [admin, naver, orders, invoice, analytics]
 
+// ── 0. Windows 작업표시줄 식별자 (창 만들기 전) ─────────────
+// 지정하지 않으면 Windows가 실행 파일(개발 때는 electron.exe) 기준으로 묶어 'Electron' 바로가기 아이콘을 보여 준다.
+// 배포판은 electron-builder appId와 같게, 개발 실행은 따로 묶이도록 .dev를 붙인다.
+if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'kr.boks.boksmart' : 'kr.boks.boksmart.dev')
+
 // ── 1. 앱폴더·경로 원칙 (whenReady 전) ─────────────────────
 const paths = initPaths()
 
