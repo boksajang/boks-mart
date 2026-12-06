@@ -20,3 +20,15 @@ API사용등록/
 
 # 개발 명세서 (내부 문서 — 저장소에 넣지 않음)
 스마트스토어 주문처리 앱 개발 명세서.md
+
+# OS·에디터 부산물
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# 빌드·테스트 부산물
+*.tsbuildinfo
+coverage/
+npm-debug.log*
