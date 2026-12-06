@@ -182,6 +182,10 @@ export function createMockState(opts = {}) {
         sectionDeliveryFee: 0,
         deliveryPolicyType: '조건부 무료',
         shippingFeeType: deliveryFee ? '선결제' : '무료',
+        // 주문 내역서용 — 난수 순서를 바꾸지 않도록 주문 번호로 정한다
+        sellerProductCode: `SP-${l.product.productId.slice(-4)}`,
+        deliveryAttributeType: orderSeq % 5 === 0 ? 'TODAY' : orderSeq % 7 === 0 ? 'HOPE' : 'NORMAL',
+        hopeDelivery: orderSeq % 7 === 0 ? { hopeDeliveryYmd: ymd(paidAt + 3 * DAY), hopeDeliveryHm: '1400' } : undefined,
         packageNumber,
         expectedDeliveryMethod: 'DELIVERY',
         shippingStartDate: kstIso(paidAt),

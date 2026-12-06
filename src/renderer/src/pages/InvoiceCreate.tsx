@@ -76,6 +76,7 @@ export default function InvoiceCreatePage() {
   const list = useIpc('invoice:list', { showAll }, { scopes: ['packages', 'orders', 'trackingFix', 'items', 'settings'], enabled: loaded })
   const templates = useIpc('invoice:templates', undefined, { scopes: ['settings'] })
   const bundleMode = settings?.shipping.bundleMode ?? 'app'
+  const packingTitle = settings?.print.packingUnit === 'perPackage' ? '주문 내역서' : '포장 확인표'
 
   // 처음 열 때 배송준비 주문을 포장으로 불러온다
   const load = useCallback(
@@ -328,8 +329,8 @@ export default function InvoiceCreatePage() {
     const cancel = t.filter((r) => r.cancelRequested)
     if (cancel.length) {
       const ok = await dialog.confirm({
-        title: '포장 확인표 출력',
-        message: '취소요청이 생긴 포장은 포장 확인표에 넣지 않습니다. 스마트스토어센터에서 먼저 처리하세요.',
+        title: `${packingTitle} 출력`,
+        message: `취소요청이 생긴 포장은 ${packingTitle}에 넣지 않습니다. 스마트스토어센터에서 먼저 처리하세요.`,
         details: (
           <CountTable
             rows={[
@@ -593,8 +594,8 @@ export default function InvoiceCreatePage() {
         <button className="btn" onClick={() => void printPicking()} disabled={!!busy || !rows.length} title="피킹 리스트 출력">
           <ClipboardList size={15} /> <span className="lbl-c">피킹 리스트</span>
         </button>
-        <button className="btn" onClick={() => void printPacking()} disabled={!!busy || !rows.length} title="포장 확인표 출력">
-          <Printer size={15} /> <span className="lbl-c">포장 확인표</span>
+        <button className="btn" onClick={() => void printPacking()} disabled={!!busy || !rows.length} title={`${packingTitle} 출력`}>
+          <Printer size={15} /> <span className="lbl-c">{packingTitle}</span>
         </button>
       </Toolbar>
 

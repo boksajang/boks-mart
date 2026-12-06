@@ -265,20 +265,20 @@ export function PrintSection() {
             onChange={(v) => set({ pickingSort: v })}
           />
         </Row>
-        <Row label="포장 확인표 단위">
+        <Row label="포장 확인표 단위" hint="포장별 1장은 주문자·배송지·금액이 들어간 주문 내역서로 출력합니다.">
           <Segmented<PackingUnit>
             value={s.packingUnit}
             options={[
               { value: 'combined', label: '표 1장에 모아서' },
-              { value: 'perPackage', label: '포장별 1장' }
+              { value: 'perPackage', label: '포장별 1장 (주문 내역서)' }
             ]}
             onChange={(v) => set({ packingUnit: v })}
           />
         </Row>
-        <Row label="출력물 스토어명" hint="포장 확인표 등 출력물 머리에 표시합니다.">
-          <TextInput value={s.storeName} onCommit={(v) => set({ storeName: v })} placeholder="비우면 연결된 스토어명 사용" width={280} maxLength={60} />
+        <Row label="출력물 스토어명" hint="포장 확인표·주문 내역서에 표시합니다. 주문 내역서 구매처는 '스마트스토어(스토어명)'으로 나옵니다.">
+          <TextInput value={s.storeName} onCommit={(v) => set({ storeName: v })} placeholder="예) 복스마트" width={280} maxLength={60} />
         </Row>
-        <Row label="감사 문구" hint="포장 확인표 아래에 넣을 인사말입니다.">
+        <Row label="감사 문구" hint="주문 내역서 아래에 넣을 인사말입니다.">
           <TextInput value={s.thanksMessage} onCommit={(v) => set({ thanksMessage: v })} placeholder="주문해 주셔서 감사합니다." width="100%" maxLength={120} />
         </Row>
         <Row label="프린터" hint="인쇄할 때 미리보기 창에서 프린터를 고릅니다.">

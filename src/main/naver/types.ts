@@ -67,6 +67,9 @@ export interface NaverProductOrder {
   knowledgeShoppingSellingInterlockCommission?: number | null
   expectedSettlementAmount?: number | null
   expectedDeliveryMethod?: string | null
+  sellerProductCode?: string | null
+  hopeDelivery?: { hopeDeliveryYmd?: string | null; hopeDeliveryHm?: string | null; [k: string]: unknown } | null
+  deliveryAttributeType?: string | null
   shippingAddress?: NaverAddress | null
   shippingMemo?: string | null
   [k: string]: unknown

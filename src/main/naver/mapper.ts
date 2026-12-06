@@ -22,6 +22,15 @@ export function toIso(v: string | null | undefined): string | null {
 const int = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null)
 const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : typeof v === 'number' ? String(v) : null)
 
+/** 'yyyymmdd' → 'yyyy-mm-dd', 'HHmm' → 'HH:mm' (자리수가 맞지 않으면 null) */
+function splitDigits(v: unknown, sizes: number[], sep: string): string | null {
+  const s = str(v)
+  const total = sizes.reduce((a, b) => a + b, 0)
+  if (!s || !new RegExp(`^\\d{${total}}$`).test(s)) return null
+  let i = 0
+  return sizes.map((n) => s.slice(i, (i += n))).join(sep)
+}
+
 /** raw_json에서 지울 개인정보 키 (어느 깊이에 있든 제거) */
 const PII_KEYS = new Set([
   'shippingAddress',
@@ -215,6 +224,10 @@ const PO_COLUMNS = [
   'section_delivery_fee',
   'delivery_discount',
   'shipping_fee_type',
+  'seller_product_code',
+  'hope_delivery_ymd',
+  'hope_delivery_hm',
+  'delivery_attribute_type',
   'naver_package_number',
   'inflow_path',
   'commission_rating_type',
@@ -356,6 +369,10 @@ function upsertOne(d: NaverDetail, opts: UpsertOptions, s: UpsertSummary, sales:
     section_delivery_fee: int(po.sectionDeliveryFee) ?? 0,
     delivery_discount: int(po.deliveryDiscountAmount) ?? 0,
     shipping_fee_type: str(po.shippingFeeType),
+    seller_product_code: str(po.sellerProductCode),
+    hope_delivery_ymd: splitDigits(po.hopeDelivery?.hopeDeliveryYmd, [4, 2, 2], '-'),
+    hope_delivery_hm: splitDigits(po.hopeDelivery?.hopeDeliveryHm, [2, 2], ':'),
+    delivery_attribute_type: str(po.deliveryAttributeType),
     naver_package_number: str(po.packageNumber),
     inflow_path: str(po.inflowPath),
     commission_rating_type: str(po.commissionRatingType),

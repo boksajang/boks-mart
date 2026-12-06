@@ -93,6 +93,21 @@ export const CLAIM_REASON: Record<string, string> = {
 /** 발송에서 반드시 제외하는 클레임 상태 (13-1장) */
 export const DISPATCH_BLOCK_CLAIM_STATUS = ['CANCEL_REQUEST', 'CANCELING', 'CANCEL_DONE', 'ADMIN_CANCELING', 'ADMIN_CANCEL_DONE']
 
+/** 배송 속성 (deliveryAttributeType) — 일반배송(NORMAL)은 표시하지 않는다 */
+export const DELIVERY_ATTRIBUTE: Record<string, string> = {
+  TODAY: '오늘출발',
+  OPTION_TODAY: '옵션별 오늘출발',
+  HOPE: '희망일배송',
+  TODAY_ARRIVAL: '당일배송',
+  DAWN_ARRIVAL: '새벽배송',
+  PRE_ORDER: '예약구매',
+  ARRIVAL_GUARANTEE: 'N배송',
+  SELLER_GUARANTEE: 'N판매자배송',
+  HOPE_SELLER_GUARANTEE: 'N희망일배송',
+  PICKUP: '픽업',
+  QUICK: '즉시배달'
+}
+
 /** 발송지연 사유 */
 export const DELAY_REASONS = [
   { code: 'PRODUCT_PREPARE', label: '상품 준비 중' },

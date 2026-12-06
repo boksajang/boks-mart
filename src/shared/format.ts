@@ -169,6 +169,18 @@ export function normalizeTel(s: string | null | undefined): string {
   return (s ?? '').replace(/[^0-9]/g, '')
 }
 
+/** 전화번호 표시 — 숫자만 온 번호에 하이픈을 넣는다 (이미 구분자가 있거나 모르는 형식이면 그대로) */
+export function fmtTel(s: string | null | undefined): string {
+  const raw = (s ?? '').trim()
+  if (!/^\d+$/.test(raw)) return raw
+  const m =
+    raw.match(/^(02)(\d{3,4})(\d{4})$/) ??
+    raw.match(/^(1[5-9]\d{2})(\d{4})$/) ??
+    raw.match(/^(050\d)(\d{4})(\d{4})$/) ??
+    raw.match(/^(0\d{2})(\d{3,4})(\d{4})$/)
+  return m ? m.slice(1).join('-') : raw
+}
+
 /** 마지막 글자 받침 여부 (한글 아니면 숫자·영문 읽는 소리 기준으로 근사) */
 function hasFinalConsonant(word: string): boolean {
   const s = word.replace(/[\s'"’‘”“)\]}>.]+$/u, '')

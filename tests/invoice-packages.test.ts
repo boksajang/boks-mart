@@ -295,15 +295,11 @@ describe('invoice packages', () => {
     expect(makeExportFileName(nfd, t, d)).toBe('택배'.normalize('NFC'))
   })
 
-  it('packing sheet html combined and per package', () => {
+  it('packing sheet html (combined)', () => {
     const rows = listPackages(false).rows
-    const html = buildPackingHtml(rows, 'combined', { storeName: '복스', thanksMessage: '감사합니다' })
+    const html = buildPackingHtml(rows, { storeName: '복스' })
     expect(html).toContain('포장 확인표')
     expect(html).toContain(rows[0].packageNo)
     expect(html).not.toContain('010-1111-2222')
-    const per = buildPackingHtml(rows, 'perPackage', { storeName: '복스', thanksMessage: '감사합니다' })
-    expect((per.match(/class="page slip"/g) ?? []).length).toBe(rows.length)
-    expect(per).toContain('감사합니다')
-    expect(per).not.toContain('테헤란로')
   })
 })

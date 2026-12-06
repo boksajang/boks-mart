@@ -411,6 +411,26 @@ SELECT '로젠 주문등록 출력완료', 'LOGEN', '주문번호', '운송장�
   strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
 WHERE NOT EXISTS (SELECT 1 FROM result_templates WHERE carrier = 'LOGEN' AND name = '로젠 주문등록 출력완료');
 `
+  },
+  {
+    // 주문 내역서용 — 판매자 상품코드·배송 희망일·배송 속성(오늘출발 등).
+    // 이미 받은 주문은 저장된 원본 응답(raw_json)에서 채운다 (네이버 재조회 없음).
+    version: 4,
+    sql: /* sql */ `
+ALTER TABLE product_orders ADD COLUMN seller_product_code TEXT;
+ALTER TABLE product_orders ADD COLUMN hope_delivery_ymd TEXT;   -- YYYY-MM-DD
+ALTER TABLE product_orders ADD COLUMN hope_delivery_hm TEXT;    -- HH:mm
+ALTER TABLE product_orders ADD COLUMN delivery_attribute_type TEXT;
+
+UPDATE product_orders SET
+  seller_product_code = NULLIF(json_extract(raw_json, '$.productOrder.sellerProductCode'), ''),
+  hope_delivery_ymd = (SELECT CASE WHEN length(v) = 8 THEN substr(v, 1, 4) || '-' || substr(v, 5, 2) || '-' || substr(v, 7, 2) END
+                         FROM (SELECT json_extract(raw_json, '$.productOrder.hopeDelivery.hopeDeliveryYmd') AS v)),
+  hope_delivery_hm = (SELECT CASE WHEN length(v) = 4 THEN substr(v, 1, 2) || ':' || substr(v, 3, 2) END
+                        FROM (SELECT json_extract(raw_json, '$.productOrder.hopeDelivery.hopeDeliveryHm') AS v)),
+  delivery_attribute_type = NULLIF(json_extract(raw_json, '$.productOrder.deliveryAttributeType'), '')
+WHERE raw_json IS NOT NULL AND json_valid(raw_json);
+`
   }
 ]
 
