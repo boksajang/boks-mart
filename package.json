@@ -1,7 +1,7 @@
 {
   "name": "boks-mart",
   "productName": "boks-mart",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "스마트스토어 주문처리 앱",
   "main": "./out/main/index.js",
   "author": "복사장",
