@@ -5,6 +5,8 @@ import { SearchInput } from '@/components/Inputs'
 import { api } from '@/lib/api'
 import { TRACKING_ROLE_LABEL, type MatchRow, type MatchTracking, type PackageRow, type TrackingRole } from '@shared/ipc/invoice'
 import { PackageStatusCell } from './cells'
+import { carrierLabel, isValidTracking, normTracking, trackingRule, trackingRuleText } from '@shared/constants'
+import { isEnterKey } from '@/lib/keys'
 
 /** 재출력 의심·여러 박스 — 쓸 번호(1개)와 추가 박스·폐기 지정 */
 export function TrackingPickerDialog({ row, onClose, onApply }: { row: MatchRow | null; onClose: () => void; onApply: (trackings: MatchTracking[]) => void }) {
@@ -147,24 +149,13 @@ export function LinkPackageDialog({ row, onClose, onPick }: { row: MatchRow | nu
 }
 
 /** 송장번호 오류 — 직접 입력 */
-export function ManualTrackingDialog({
-  row,
-  digitsMin,
-  digitsMax,
-  onClose,
-  onApply
-}: {
-  row: MatchRow | null
-  digitsMin: number
-  digitsMax: number
-  onClose: () => void
-  onApply: (no: string) => void
-}) {
+export function ManualTrackingDialog({ row, onClose, onApply }: { row: MatchRow | null; onClose: () => void; onApply: (no: string) => void }) {
   const [v, setV] = useState('')
   useEffect(() => setV(''), [row])
   if (!row) return null
-  const d = v.replace(/[\s-]/g, '')
-  const ok = /^\d+$/.test(d) && d.length >= digitsMin && d.length <= digitsMax
+  const rule = trackingRule(row.carrier)
+  const d = normTracking(v, rule)
+  const ok = isValidTracking(d, rule)
   return (
     <Modal
       open
@@ -185,8 +176,8 @@ export function ManualTrackingDialog({
       <p className="muted inv-dialog-text">파일 값: {row.trackings.map((t) => t.no || '(빈 값)').join(', ') || '(없음)'}</p>
       <div className="field">
         <label htmlFor="inv-manual-no">송장번호</label>
-        <input id="inv-manual-no" className="input inv-mono" value={v} inputMode="numeric" placeholder={`숫자 ${digitsMin}~${digitsMax}자리`} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ok && onApply(d)} data-autofocus />
-        {v && !ok && <span className="hint text-warn">숫자 {digitsMin}~{digitsMax}자리로 입력하세요.</span>}
+        <input id="inv-manual-no" className="input inv-mono" value={v} inputMode={rule.alnum ? 'text' : 'numeric'} placeholder={`${carrierLabel(row.carrier)} · ${trackingRuleText(rule)}`} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => isEnterKey(e) && ok && onApply(d)} data-autofocus />
+        {v && !ok && <span className="hint text-warn">{trackingRuleText(rule)}로 입력하세요.</span>}
       </div>
     </Modal>
   )

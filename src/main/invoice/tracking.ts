@@ -2,10 +2,10 @@
 import { getDb, nowIso, tx } from '../db'
 import { addJobItems, addOrderHistory, finishJob, startJob } from '../services/jobs'
 import { UserError } from '../ipc'
-import { CARRIERS, carrierFromNaverCode, carrierLabel, ORDER_UI_STATUS_LABEL, type CarrierKey, type OrderUiStatus } from '@shared/constants'
+import { carrierFromNaverCode, carrierLabel, isCarrierKey, isValidTracking, normTracking, ORDER_UI_STATUS_LABEL, trackingRuleText, type CarrierKey, type OrderUiStatus } from '@shared/constants'
 import type { FixRow, TrackingChangeRequest, TrackingInfo, TrackingRole } from '@shared/ipc/invoice'
 import { activePackageOf, getPackageRows } from './packages'
-import { carrierDigits, isTrackingValue, digitsOnly } from './resultFile'
+import { carrierDigits, digitsOnly } from './resultFile'
 
 export interface TrackingInput {
   no: string
@@ -129,7 +129,8 @@ export function getTrackingInfo(req: { packageNo?: string | null; productOrderId
       productOrderIds: r.productOrderIds,
       trackings,
       digitsMin: rule.digitsMin,
-      digitsMax: rule.digitsMax
+      digitsMax: rule.digitsMax,
+      alnum: rule.alnum
     }
   }
   // 앱 포장 없이 발송된 상품주문 (스마트스토어센터에서 직접 발송 등) — 같은 주문·같은 송장 건을 함께
@@ -156,7 +157,8 @@ export function getTrackingInfo(req: { packageNo?: string | null; productOrderId
     productOrderIds: siblings,
     trackings: [],
     digitsMin: rule.digitsMin,
-    digitsMax: rule.digitsMax
+    digitsMax: rule.digitsMax,
+    alnum: rule.alnum
   }
 }
 
@@ -164,10 +166,10 @@ export function getTrackingInfo(req: { packageNo?: string | null; productOrderId
 export function changeTracking(req: TrackingChangeRequest): { dispatched: boolean; fixQueued: number } {
   const info = getTrackingInfo({ packageNo: req.packageNo ?? null, productOrderId: req.productOrderIds?.[0] ?? null })
   if (!info) throw new UserError('대상 포장이나 주문을 찾을 수 없습니다.')
-  const no = digitsOnly(req.trackingNo ?? '')
-  const carrier = (req.carrier && req.carrier in CARRIERS ? req.carrier : info.carrier) ?? null
+  const carrier = (isCarrierKey(req.carrier) ? req.carrier : info.carrier) ?? null
   const rule = carrierDigits(carrier ?? 'ETC')
-  if (!isTrackingValue(no, rule.digitsMin, rule.digitsMax)) throw new UserError(`송장번호는 숫자 ${rule.digitsMin}~${rule.digitsMax}자리로 입력하세요.`)
+  const no = normTracking(req.trackingNo, rule)
+  if (!isValidTracking(no, rule)) throw new UserError(`송장번호는 ${trackingRuleText(rule)}로 입력하세요.`)
   if (info.currentTracking && info.currentTracking === no) throw new UserError('지금 송장번호와 같습니다.')
   const reason = req.reason?.trim() || '송장번호 직접 변경'
   const jobId = startJob('TRACKING_CHANGE', {

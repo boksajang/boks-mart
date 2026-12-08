@@ -1,4 +1,4 @@
-import type { CarrierKey } from './constants'
+import { isCarrierKey, type CarrierKey } from './constants'
 import { DEFAULT_LABEL_SEPARATOR } from './label'
 
 export const FARE_TYPES = ['신용', '선불', '착불'] as const
@@ -27,6 +27,9 @@ export interface Settings {
     notify: boolean
   }
   shipping: {
+    /** 계약 택배사가 있는지 — false면 택배사 양식 없이 앱이 만든 송장 입력 엑셀을 쓴다 */
+    contract: boolean
+    /** 계약 택배사 (계약이 없으면 주로 쓰는 택배사 — 송장 입력 엑셀의 택배사 칸 기본값) */
     carrier: CarrierKey
     fareType: FareType
     fare: number | null
@@ -101,6 +104,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   collect: { autoOnStart: true, refreshMinutes: 10, initialDays: 30, resyncDays: 30, notify: true },
   shipping: {
+    contract: true,
     carrier: 'LOGEN',
     fareType: '신용',
     fare: null,
@@ -170,6 +174,10 @@ export function mergeSettings(base: Settings, patch: unknown): Settings {
   if (!LABEL_MULTI.includes(s.print.labelMulti)) s.print.labelMulti = base.print.labelMulti
   if (!LABEL_QTY.includes(s.print.labelQty)) s.print.labelQty = base.print.labelQty
   if (typeof s.print.labelSeparator !== 'string') s.print.labelSeparator = base.print.labelSeparator
+  if (!isCarrierKey(s.shipping.carrier)) s.shipping.carrier = base.shipping.carrier
+  if (typeof s.shipping.contract !== 'boolean') s.shipping.contract = base.shipping.contract
+  // 계약 택배사가 없으면 '택배사 프로그램에 맡김' 합포장은 쓸 수 없다
+  if (!s.shipping.contract && s.shipping.bundleMode === 'carrier') s.shipping.bundleMode = 'app'
   return s
 }
 

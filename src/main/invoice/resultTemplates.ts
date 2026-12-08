@@ -4,6 +4,7 @@ import { getDb, nowIso } from '../db'
 import { UserError } from '../ipc'
 import { CARRIER_KEYS, carrierFromFileName, type CarrierKey } from '@shared/constants'
 import { TOP_ROWS, type ResultFileInfo, type ResultTemplate, type ResultTemplateInput, type TemplatePickHow } from '@shared/ipc/invoice'
+import { selfSheetColumns } from './selfSheet'
 import { carrierDigits, detectColumns, headerInfo, readResultGrid, resolveRuleCol, type ColumnSpecs, type Detection } from './resultFile'
 import { copyName, str } from './templateNames'
 import { charLen, josa, normTitle } from '@shared/format'
@@ -273,6 +274,32 @@ export function readResultInfo(filePath: string, carrier: CarrierKey, templateId
   const grid = readResultGrid(filePath)
   if (!grid.rows.length) throw new UserError('파일에 내용이 없습니다.')
   const digits = carrierDigits(carrier)
+  // 앱이 만든 송장 입력 엑셀(계약 택배사 없음) — 양식 없이 고정 열로 읽고, 택배사는 행마다 파일 값을 쓴다
+  const auto = headerInfo(grid.rows, typeof headerRow === 'number' ? headerRow : null)
+  const self = auto.headerRow >= 0 ? selfSheetColumns(auto.titles) : null
+  if (self) {
+    const d = detectColumns(grid.rows, { keyCol: `#${self.keyCol + 1}`, trackingCol: `#${self.trackingCol + 1}`, nameCol: `#${self.nameCol + 1}` }, digits, auto.headerRow)
+    const body = grid.rows.slice(d.headerRow + 1).filter((r) => r.some((c) => c))
+    return {
+      path: filePath,
+      fileName: path.basename(filePath),
+      sheetName: grid.sheetName,
+      headerRow: d.headerRow,
+      columns: d.columns,
+      preview: [grid.rows[d.headerRow], ...body.slice(0, 5)],
+      topRows: grid.rows.slice(0, TOP_ROWS).map((r) => r.slice(0, 60)),
+      headerForced: false,
+      carrierGuess: null,
+      dataRowCount: body.length,
+      detected: { trackingCol: d.trackingCol, keyCol: d.keyCol, printedAtCol: null, nameCol: d.nameCol },
+      detectedBy: { tracking: d.trackingBy, key: d.keyBy, name: d.nameBy },
+      template: null,
+      templateNote: null,
+      digitsMin: digits.digitsMin,
+      digitsMax: digits.digitsMax,
+      selfSheet: { carrierCol: self.carrierCol }
+    }
+  }
   const selected = typeof templateId === 'number' ? getResultTemplate(templateId) : null
   const choice = chooseTemplate(grid.rows, templateId, templateId === undefined ? listResultTemplates(carrier) : [], selected)
   const userHeader = typeof headerRow === 'number' ? headerRow : null
@@ -300,6 +327,7 @@ export function readResultInfo(filePath: string, carrier: CarrierKey, templateId
     template: choice.template && choice.how ? { id: choice.template.id, name: choice.template.name, isDefault: choice.template.isDefault, how: choice.how } : null,
     templateNote: note,
     digitsMin: digits.digitsMin,
-    digitsMax: digits.digitsMax
+    digitsMax: digits.digitsMax,
+    selfSheet: null
   }
 }

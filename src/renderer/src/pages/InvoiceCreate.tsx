@@ -74,6 +74,9 @@ export default function InvoiceCreatePage() {
   const list = useIpc('invoice:list', { showAll }, { scopes: ['packages', 'orders', 'trackingFix', 'items', 'settings'], enabled: loaded })
   const templates = useIpc('invoice:templates', undefined, { scopes: ['settings'] })
   const bundleMode = settings?.shipping.bundleMode ?? 'app'
+  /** 계약 택배사 없음 — 양식 없이 앱 고정 양식(송장 입력 엑셀)으로 저장 */
+  const selfMode = settings?.shipping.contract === false
+  const sheetName = selfMode ? '송장 입력 엑셀' : '택배 엑셀'
 
   // 처음 열 때 배송준비 주문을 포장으로 불러온다
   const load = useCallback(
@@ -245,11 +248,13 @@ export default function InvoiceCreatePage() {
     if (!ok.length) return toast({ level: 'warn', message: '선택한 포장이 모두 취소요청이거나 이미 발송되어 엑셀을 만들 수 없습니다.' })
     const dup = ok.filter((r) => r.exportCount > 0)
     const noAddr = ok.filter((r) => r.warnings.includes('noAddress') || r.warnings.includes('noPhone'))
-    const tpl = templates.data?.find((t) => t.id === templateId)
+    const tpl = selfMode ? null : templates.data?.find((t) => t.id === templateId)
     if (dup.length || cancel.length || shipped.length || noAddr.length) {
       const confirmed = await dialog.confirm({
-        title: '택배 엑셀 저장',
-        message: dup.length
+        title: `${sheetName} 저장`,
+        message: dup.length && selfMode
+          ? '이미 엑셀을 만든 포장이 있습니다. 같은 포장을 두 번 접수하지 않도록 주의하세요.'
+          : dup.length
           ? opts.reexport
             ? '이미 택배사에 접수한 포장을 다시 저장합니다. 택배사 프로그램에서 기존 접수 건을 지우고 새 파일로 다시 접수한 뒤 송장을 재출력하세요.'
             : '이미 엑셀을 만든 포장이 있습니다. 다시 저장해 택배사에 올리면 중복 접수될 수 있습니다.'
@@ -257,7 +262,7 @@ export default function InvoiceCreatePage() {
         details: (
           <CountTable
             rows={[
-              { label: `저장할 포장${tpl ? ` (${tpl.name} 양식)` : ''}`, value: `${ok.length}건`, tone: 'green' },
+              { label: `저장할 포장${tpl ? ` (${tpl.name} 양식)` : selfMode ? ' (송장 입력 엑셀)' : ''}`, value: `${ok.length}건`, tone: 'green' },
               ...(dup.length ? [{ label: '이미 엑셀을 만든 포장 (중복 접수 주의)', value: `${dup.length}건`, tone: 'orange' as const }] : []),
               ...(noAddr.length ? [{ label: '주소·연락처 누락', value: `${noAddr.length}건`, tone: 'orange' as const }] : []),
               ...(cancel.length ? [{ label: '취소요청 포함 — 제외', value: `${cancel.length}건`, tone: 'red' as const }] : []),
@@ -272,7 +277,7 @@ export default function InvoiceCreatePage() {
     }
     let saved: ExportResult | null = null
     await mutate('export', async () => {
-      const r = await api('invoice:export', { packageNos: ok.map((x) => x.packageNo), templateId, saveAs: !!opts.saveAs })
+      const r = await api('invoice:export', { packageNos: ok.map((x) => x.packageNo), templateId: selfMode ? null : templateId, saveAs: !!opts.saveAs })
       if ('canceled' in r) return
       saved = r
       setLastExport({ file: r.file, fileName: r.fileName, count: r.count })
@@ -285,12 +290,14 @@ export default function InvoiceCreatePage() {
   const afterExport = async (r: ExportResult) => {
     const summary = `${r.count}건${r.bundledCount ? ` (합포장 ${r.bundledCount}건)` : ''}`
     if (!settings?.export.goToUploadAfterExport) {
-      toast({ level: 'success', message: `택배 엑셀을 저장했습니다. ${summary}` })
+      toast({ level: 'success', message: `${sheetName}을 저장했습니다. ${summary}` })
       return
     }
     await dialog.alert({
-      title: '택배 엑셀 저장 완료',
-      message: '택배사 프로그램에 이 파일을 올려 송장을 출력한 뒤, 택배사에서 받은 결과 파일을 송장정보 등록에 넣어 주세요. 확인을 누르면 송장정보 등록 화면으로 이동합니다.',
+      title: `${sheetName} 저장 완료`,
+      message: selfMode
+        ? '엑셀의 주소를 보고 택배를 접수한 뒤, 받은 송장번호를 노란 칸에 적어 저장하고 송장정보 등록에 그 파일을 올려 주세요. 다른 택배사로 보낸 건은 택배사 칸에서 고르면 됩니다. 확인을 누르면 송장정보 등록 화면으로 이동합니다.'
+        : '택배사 프로그램에 이 파일을 올려 송장을 출력한 뒤, 택배사에서 받은 결과 파일을 송장정보 등록에 넣어 주세요. 확인을 누르면 송장정보 등록 화면으로 이동합니다.',
       details: (
         <div className="col" style={{ gap: 10 }}>
           <CountTable
@@ -338,7 +345,7 @@ export default function InvoiceCreatePage() {
       { label: '포장번호 복사', icon: <Copy size={14} />, hint: row.packageNo, onClick: () => void copyText(sel.join('\n')).then(() => toast({ level: 'success', message: '포장번호를 복사했습니다.' })) },
       { label: '주문번호 복사', icon: <Copy size={14} />, onClick: () => void copyText(row.orderIds.join('\n')).then(() => toast({ level: 'success', message: '주문번호를 복사했습니다.' })) },
       'sep',
-      { label: '택배 엑셀 저장 (선택)', icon: <FileSpreadsheet size={14} />, onClick: () => void exportRows(sel.map((n) => rowMap.get(n)).filter((r): r is PackageRow => !!r)) }
+      { label: `${sheetName} 저장 (선택)`, icon: <FileSpreadsheet size={14} />, onClick: () => void exportRows(sel.map((n) => rowMap.get(n)).filter((r): r is PackageRow => !!r)) }
     )
     setMenu({ x: e.clientX, y: e.clientY, items })
   }
@@ -477,9 +484,10 @@ export default function InvoiceCreatePage() {
         cell: (r) => <WarningIcons warnings={r.warnings} />
       }
     ]
-    return cols
+    // 계약 택배사 없음 — 운임은 택배사 프로그램에 넣는 값이라 보여 주지 않는다
+    return selfMode ? cols.filter((c) => c.id !== 'fareType' && c.id !== 'fare') : cols
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bundleMode, settings?.print.labelMaxLength])
+  }, [bundleMode, settings?.print.labelMaxLength, selfMode])
 
   // ── 요약 ──
   const summaryOf = selRows.length ? selRows : rows
@@ -521,18 +529,23 @@ export default function InvoiceCreatePage() {
           </>
         )}
         <span className="sep" />
-        <button className="btn" onClick={(e) => setBatchAnchor(e.currentTarget)} disabled={!selected.size} title="선택 항목 일괄 변경 (박스수량·운임구분·운임)">
+        <button className="btn" onClick={(e) => setBatchAnchor(e.currentTarget)} disabled={!selected.size} title={selfMode ? '선택 항목 일괄 변경 (박스수량)' : '선택 항목 일괄 변경 (박스수량·운임구분·운임)'}>
           <SlidersHorizontal size={15} /> <span className="lbl-c">일괄 변경</span>
         </button>
         <span className="sep" />
-        <Select value={templateId ?? 0} options={tplOptions.length ? tplOptions : [{ value: 0, label: '양식 불러오는 중' }]} onChange={(v) => setTemplateId(v)} width={150} title="택배사 양식" />
+        {!selfMode && <Select value={templateId ?? 0} options={tplOptions.length ? tplOptions : [{ value: 0, label: '양식 불러오는 중' }]} onChange={(v) => setTemplateId(v)} width={150} title="택배사 양식" />}
         <div className="btn-split">
-          <button className="btn primary" onClick={() => void exportRows(targetRows())} disabled={!!busy || !rows.length || !templateId} title={settings?.export.askSaveLocation ? '저장할 위치를 고른 뒤 저장합니다' : '환경설정의 저장 폴더에 저장합니다'}>
-            <FileSpreadsheet size={15} /> 택배 엑셀 저장{selected.size ? ` (${selected.size})` : ''}
+          <button
+            className="btn primary"
+            onClick={() => void exportRows(targetRows())}
+            disabled={!!busy || !rows.length || (!templateId && !selfMode)}
+            title={`${selfMode ? '받는 분·주소와 택배사·송장번호 칸이 있는 엑셀을 만듭니다. ' : ''}${settings?.export.askSaveLocation ? '저장할 위치를 고른 뒤 저장합니다' : '환경설정의 저장 폴더에 저장합니다'}`}
+          >
+            <FileSpreadsheet size={15} /> {sheetName} 저장{selected.size ? ` (${selected.size})` : ''}
           </button>
           <button
             className="btn primary btn-split-more"
-            disabled={!!busy || !rows.length || !templateId}
+            disabled={!!busy || !rows.length || (!templateId && !selfMode)}
             aria-label="저장 방법 더 보기"
             title="다른 위치에 저장"
             onClick={(e) => {
@@ -635,9 +648,11 @@ export default function InvoiceCreatePage() {
         <span>
           {selRows.length ? '선택 ' : ''}박스 <b>{boxes.toLocaleString()}</b>개
         </span>
-        <span>
-          {selRows.length ? '선택 ' : ''}운임 합계 <b>{won(fareSum)}</b>원
-        </span>
+        {!selfMode && (
+          <span>
+            {selRows.length ? '선택 ' : ''}운임 합계 <b>{won(fareSum)}</b>원
+          </span>
+        )}
         {bundledCount > 0 && (
           <span>
             합포장 <b>{bundledCount}</b>건
@@ -654,6 +669,7 @@ export default function InvoiceCreatePage() {
         open={!!batchAnchor}
         count={selected.size}
         defaults={defaults}
+        noFare={selfMode}
         onClose={() => setBatchAnchor(null)}
         onApply={(patch) => {
           setBatchAnchor(null)

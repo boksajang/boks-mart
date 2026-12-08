@@ -12,6 +12,7 @@ export default function BatchEditPopover({
   open,
   count,
   defaults,
+  noFare,
   onClose,
   onApply
 }: {
@@ -19,6 +20,8 @@ export default function BatchEditPopover({
   open: boolean
   count: number
   defaults: { boxQty: number; fareType: FareType; fare: number | null }
+  /** 운임구분·운임 줄 숨김 (계약 택배사 없음) */
+  noFare?: boolean
   onClose: () => void
   onApply: (patch: PackagePatch) => void
 }) {
@@ -43,20 +46,24 @@ export default function BatchEditPopover({
             적용
           </button>
         </div>
-        <div className="inv-batch-row">
-          <span>운임구분</span>
-          <Select value={fareType} options={FARE_OPTIONS} onChange={setFareType} width={72} className="sm" />
-          <button className="btn sm" disabled={!count} onClick={() => onApply({ fareType })}>
-            적용
-          </button>
-        </div>
-        <div className="inv-batch-row">
-          <span>운임(원)</span>
-          <NumberInput value={fare} onChange={setFare} min={0} max={9999999} width={96} sm placeholder="비움" />
-          <button className="btn sm" disabled={!count} onClick={() => onApply({ fare })}>
-            적용
-          </button>
-        </div>
+        {!noFare && (
+          <>
+            <div className="inv-batch-row">
+              <span>운임구분</span>
+              <Select value={fareType} options={FARE_OPTIONS} onChange={setFareType} width={72} className="sm" />
+              <button className="btn sm" disabled={!count} onClick={() => onApply({ fareType })}>
+                적용
+              </button>
+            </div>
+            <div className="inv-batch-row">
+              <span>운임(원)</span>
+              <NumberInput value={fare} onChange={setFare} min={0} max={9999999} width={96} sm placeholder="비움" />
+              <button className="btn sm" disabled={!count} onClick={() => onApply({ fare })}>
+                적용
+              </button>
+            </div>
+          </>
+        )}
         <div className="inv-batch-hint">이미 엑셀을 만든 포장을 바꾸면 택배 엑셀을 다시 만들어야 합니다.</div>
       </div>
     </Popover>

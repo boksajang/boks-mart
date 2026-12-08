@@ -4,11 +4,12 @@ import { FileSpreadsheet, FolderOpen } from 'lucide-react'
 import { Checkbox, Segmented, Select } from '@/components/Inputs'
 import { Modal } from '@/components/Modal'
 import { api } from '@/lib/api'
-import { CARRIERS, CARRIER_KEYS, carrierLabel, type CarrierKey } from '@shared/constants'
+import { carrierLabel, type CarrierKey } from '@shared/constants'
 import { TEMPLATE_FIELDS, type ExportFileType, type ExportTemplateColumn, type SampleColumn, type SampleTemplateResult, type TemplateField } from '@shared/ipc/invoice'
 import { FileDrop } from './FileDrop'
 import { HeaderRowPicker } from './HeaderRowPicker'
 import { useErrorToast } from './cells'
+import { CarrierSelect } from '@/components/CarrierSelect'
 
 const FIELD_LABEL = Object.fromEntries(TEMPLATE_FIELDS.map((f) => [f.field, f.label])) as Record<TemplateField, string>
 const FIELD_OPTIONS = TEMPLATE_FIELDS.map((f) => ({ value: f.field, label: f.label }))
@@ -172,7 +173,7 @@ export function SampleColumnsDialog({
             </div>
             <div className="field">
               <label>택배사</label>
-              <Select<CarrierKey> value={carrier} options={CARRIER_KEYS.map((k) => ({ value: k, label: CARRIERS[k].label }))} onChange={setCarrier} />
+              <CarrierSelect value={carrier} onChange={setCarrier} width={220} />
               {mode === 'excel' && sample?.carrierGuess && sample.carrierGuess === carrier && <span className="hint">파일 이름으로 골랐습니다.</span>}
             </div>
           </div>

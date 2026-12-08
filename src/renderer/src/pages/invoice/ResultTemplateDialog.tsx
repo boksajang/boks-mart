@@ -4,12 +4,13 @@ import { FileSpreadsheet, FolderOpen } from 'lucide-react'
 import { Checkbox, Select } from '@/components/Inputs'
 import { Modal } from '@/components/Modal'
 import { api } from '@/lib/api'
-import { CARRIERS, CARRIER_KEYS, carrierLabel, type CarrierKey } from '@shared/constants'
+import { carrierLabel, type CarrierKey } from '@shared/constants'
 import type { ResultFileInfo, ResultTemplate } from '@shared/ipc/invoice'
 import { FileDrop } from './FileDrop'
 import { HeaderRowPicker } from './HeaderRowPicker'
 import { useErrorToast } from './cells'
 import { isEnterKey } from '@/lib/keys'
+import { CarrierSelect } from '@/components/CarrierSelect'
 
 export const RESULT_EXT = ['xls', 'xlsx', 'csv']
 
@@ -206,9 +207,9 @@ export function ResultTemplateDialog({
             </div>
             <div className="field">
               <label>택배사</label>
-              <Select<CarrierKey>
+              <CarrierSelect
                 value={d.carrier}
-                options={CARRIER_KEYS.map((k) => ({ value: k, label: CARRIERS[k].label }))}
+                width={220}
                 onChange={(v) => patch({ carrier: v, isDefault: editing && editing.carrier === v ? editing.isDefault : !templates.some((t) => t.carrier === v && t.isDefault && t.id !== editing?.id) })}
               />
               {!editing && file?.carrierGuess && file.carrierGuess === d.carrier && <span className="hint">파일 이름으로 골랐습니다.</span>}

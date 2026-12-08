@@ -10,7 +10,8 @@ import { useToast } from '@/components/Toast'
 import { api, copyText } from '@/lib/api'
 import { useApp } from '@/lib/app-context'
 import { useIpc } from '@/hooks/useIpc'
-import { CARRIERS, CARRIER_KEYS, carrierLabel, type CarrierKey } from '@shared/constants'
+import { carrierLabel, type CarrierKey } from '@shared/constants'
+import { CarrierSelect } from '@/components/CarrierSelect'
 import { fmtDateTime, josa } from '@shared/format'
 import {
   MATCH_VERDICT_LABEL,
@@ -59,6 +60,8 @@ export default function InvoiceUploadPage() {
 
   const [tab, setTab] = useState<TabId>('upload')
   const [carrier, setCarrier] = useState<CarrierKey>(settings?.shipping.carrier ?? 'LOGEN')
+  /** 계약 택배사 없음 — 송장 입력 엑셀을 올리는 흐름 */
+  const selfMode = settings?.shipping.contract === false
   const [file, setFile] = useState<ResultFileInfo | null>(null)
   const [cols, setCols] = useState<Cols>({ trackingCol: null, keyCol: null, printedAtCol: null, nameCol: null })
   const [saveAsOpen, setSaveAsOpen] = useState(false)
@@ -119,7 +122,7 @@ export default function InvoiceUploadPage() {
       }
       setBusy('match')
       try {
-        const r = await api('invoice:match', { path: f.path, carrier: keep.carrier ?? carrier, headerRow: f.headerRow, trackingCol: c.trackingCol, keyCol: c.keyCol, printedAtCol: c.printedAtCol, nameCol: c.nameCol, manualLinks: links, manualTracking: manual })
+        const r = await api('invoice:match', { path: f.path, carrier: keep.carrier ?? carrier, headerRow: f.headerRow, trackingCol: c.trackingCol, keyCol: c.keyCol, printedAtCol: c.printedAtCol, nameCol: c.nameCol, carrierCol: f.selfSheet?.carrierCol ?? null, manualLinks: links, manualTracking: manual })
         // 다시 매칭: 이전에 있던 행은 체크 상태 유지, 새로 생긴 행은 기본값, 직접 고친 행은 체크
         const prevIds = keep.checked ? new Set((matchRef.current?.rows ?? []).map((x) => x.id)) : null
         matchRef.current = r
@@ -157,12 +160,12 @@ export default function InvoiceUploadPage() {
       setFile(info)
       setCols(nc)
       // 택배사는 네이버 발송처리에 쓰이므로 자동으로 바꾸지 않고 알리기만 한다
-      if (templateId === undefined && headerRow === undefined && info.carrierGuess && info.carrierGuess !== c)
+      if (!info.selfSheet && templateId === undefined && headerRow === undefined && info.carrierGuess && info.carrierGuess !== c)
         toast({ level: 'warn', message: `파일 이름으로 보면 ${carrierLabel(info.carrierGuess)} 결과 파일 같습니다. 택배사가 ${josa(carrierLabel(c), '으로/로')} 되어 있으니 확인해 주세요.` })
       setManualLinks({})
       setManualTracking({})
       setOverrides({})
-      setShowPreview(nc.trackingCol === null || nc.keyCol === null || info.detectedBy.tracking === 'pattern' || info.detectedBy.key === 'pattern')
+      setShowPreview(!info.selfSheet && (nc.trackingCol === null || nc.keyCol === null || info.detectedBy.tracking === 'pattern' || info.detectedBy.key === 'pattern'))
       setBusy(null)
       if (nc.trackingCol === null || nc.keyCol === null) {
         matchRef.current = null
@@ -375,6 +378,7 @@ export default function InvoiceUploadPage() {
       .filter((r) => r.packageNo && r.verdict !== 'unmatched' && r.verdict !== 'notOrder' && r.verdict !== 'invalid')
       .map((r) => ({
         packageNo: r.packageNo!,
+        carrier: r.carrier,
         verdict: r.verdict,
         trackings: trackingsOf(r).filter((t) => t.no).map((t) => ({ no: t.no, seq: t.seq, printedAt: t.printedAt, role: t.role })),
         applyChange: r.verdict === 'change' ? checked.has(r.id) : undefined
@@ -436,7 +440,7 @@ export default function InvoiceUploadPage() {
       const view = await api('invoice:dispatch', {
         carrier,
         fileName: file.path,
-        groups: dispatchRows.map((r) => ({ packageNo: r.packageNo!, trackingNo: appliedOf(r)!, productOrderIds: r.productOrderIds }))
+        groups: dispatchRows.map((r) => ({ packageNo: r.packageNo!, carrier: r.carrier, trackingNo: appliedOf(r)!, productOrderIds: r.productOrderIds }))
       })
       setResult({ view, excluded: reportExcluded() })
       const c = countResults(view)
@@ -457,7 +461,7 @@ export default function InvoiceUploadPage() {
     if (!result) return
     const failed = result.view.groups.filter((g) => g.result === 'fail' || g.result === 'partial')
     if (!failed.length) return
-    const groups = failed.map((g) => ({ packageNo: g.packageNo, trackingNo: g.trackingNo, productOrderIds: g.items.filter((i) => i.result === 'fail').map((i) => i.productOrderId) }))
+    const groups = failed.map((g) => ({ packageNo: g.packageNo, carrier: g.carrier, trackingNo: g.trackingNo, productOrderIds: g.items.filter((i) => i.result === 'fail').map((i) => i.productOrderId) }))
     const ok = await dialog.confirm({
       title: '실패 건 다시 시도',
       message: '최신 상태를 다시 확인한 뒤 실패한 상품주문만 다시 보냅니다.',
@@ -493,7 +497,7 @@ export default function InvoiceUploadPage() {
         carrier: retryJob.carrier,
         fileName: retryJob.fileName,
         retryOf: retryJob.jobId,
-        groups: retryJob.groups.map((g) => ({ packageNo: g.packageNo, trackingNo: g.trackingNo, productOrderIds: g.productOrderIds }))
+        groups: retryJob.groups.map((g) => ({ packageNo: g.packageNo, carrier: g.carrier, trackingNo: g.trackingNo, productOrderIds: g.productOrderIds }))
       })
       setResult({ view, excluded: [] })
       setRetryJob(null)
@@ -579,17 +583,18 @@ export default function InvoiceUploadPage() {
             <button className="btn" onClick={() => void pickFile()} disabled={!!busy}>
               <FileUp size={15} /> 파일 선택
             </button>
-            <Select<CarrierKey>
-              value={carrier}
-              options={CARRIER_KEYS.map((k) => ({ value: k, label: CARRIERS[k].label }))}
-              onChange={(v) => {
-                carrierTouched.current = true
-                setCarrier(v)
-                if (file && !result) void openFile(file.path, v)
-              }}
-              width={124}
-              title="택배사"
-            />
+            {!file?.selfSheet && (
+              <CarrierSelect
+                value={carrier}
+                onChange={(v) => {
+                  carrierTouched.current = true
+                  setCarrier(v)
+                  if (file && !result) void openFile(file.path, v)
+                }}
+                width={150}
+                title="택배사 (결과 파일 전체에 적용)"
+              />
+            )}
             {file && (
               <span className="upl-file-chip" title={file.path}>
                 {file.fileName}
@@ -689,19 +694,19 @@ export default function InvoiceUploadPage() {
                   <>
                     <Upload size={34} />
                     <div className="upl-drop-title">여기에 놓으면 파일을 읽습니다</div>
-                    <div className="faint">{carrierLabel(carrier)} 결과 파일 · xls, xlsx, csv</div>
+                    <div className="faint">{selfMode ? '송장 입력 엑셀' : `${carrierLabel(carrier)} 결과 파일`} · xls, xlsx, csv</div>
                   </>
                 ) : (
                   <>
                     <Upload size={34} />
-                    <div className="upl-drop-title">택배사 결과 파일을 여기에 끌어다 놓으세요</div>
+                    <div className="upl-drop-title">{selfMode ? '송장번호를 적은 송장 입력 엑셀을 여기에 끌어다 놓으세요' : '택배사 결과 파일을 여기에 끌어다 놓으세요'}</div>
                     <div className="faint">또는 눌러서 파일 선택 · xls, xlsx, csv</div>
                     <ol className="upl-steps-hint">
                       <li>
                         <b>1</b> 파일 넣기
                       </li>
                       <li>
-                        <b>2</b> 열 확인
+                        <b>2</b> {selfMode ? '택배사·송장번호 확인' : '열 확인'}
                       </li>
                       <li>
                         <b>3</b> 매칭 미리보기 → 발송처리
@@ -712,50 +717,64 @@ export default function InvoiceUploadPage() {
               </div>
             ) : (
               <>
-                <div className="upl-colbar">
-                  <span className="upl-step-no">2</span>
-                  <label className="upl-colsel">
-                    <span>결과 양식</span>
-                    <Select<number>
-                      value={file.template?.id ?? AUTO_TEMPLATE}
-                      options={[
-                        { value: AUTO_TEMPLATE, label: '자동 감지' },
-                        ...templates.map((t) => ({ value: t.id, label: `${t.name}${t.isDefault ? ' (기본)' : ''}` })),
-                        ...(file.template && !templates.some((t) => t.id === file.template!.id) ? [{ value: file.template.id, label: file.template.name }] : [])
-                      ]}
-                      onChange={pickTemplate}
-                      width={210}
-                      className="sm"
-                      disabled={!!busy}
-                      title="결과 파일 양식 — 고르면 바로 다시 읽습니다"
-                    />
-                  </label>
-                  {file.template && HOW_LABEL[file.template.how] && <span className="faint nowrap upl-by">{HOW_LABEL[file.template.how]}</span>}
-                  {!file.template && <span className="faint nowrap upl-by">열 제목·값 패턴으로 찾음</span>}
-                  <button className="btn sm" onClick={() => void saveToTemplate()} disabled={!curTemplate || cols.trackingCol === null || cols.keyCol === null || !!busy} title={curTemplate ? `‘${curTemplate.name}’ 양식을 지금 고른 열로 바꿉니다` : '결과 양식을 고르면 쓸 수 있습니다'}>
-                    <Save size={13} /> 이 양식에 저장
-                  </button>
-                  <button className="btn sm" onClick={() => setSaveAsOpen(true)} disabled={cols.trackingCol === null || cols.keyCol === null || !!busy} title="지금 고른 열을 새 결과 양식으로 저장합니다">
-                    <BookmarkPlus size={13} /> 새 양식으로 저장
-                  </button>
-                  <span className="spacer" />
-                  <button className="btn ghost sm" onClick={() => setShowPreview((v) => !v)}>
-                    {showPreview ? <ChevronUp size={14} /> : <ChevronDown size={14} />} 파일 위 5행
-                  </button>
-                </div>
-                <div className="upl-colbar sub">
-                  <ColSelect label="송장번호 열" value={cols.trackingCol} file={file} onChange={(v) => changeCol('trackingCol', v)} by={file.detectedBy.tracking} />
-                  <ColSelect label="고유번호 열" value={cols.keyCol} file={file} onChange={(v) => changeCol('keyCol', v)} by={file.detectedBy.key} />
-                  <ColSelect label="이름 열" value={cols.nameCol} file={file} onChange={(v) => changeCol('nameCol', v)} by={file.detectedBy.name} optional title="수취인 이름 — 주문 이름과 다르면 체크를 해제합니다" />
-                  <ColSelect label="출력시각 열" value={cols.printedAtCol} file={file} onChange={(v) => changeCol('printedAtCol', v)} optional />
-                  <span className="upl-hdrsel">
-                    <span className="faint nowrap">제목 행</span>
-                    <HeaderRowSelect rows={file.topRows} value={file.headerRow} width={180} className="sm" disabled={!!busy} onChange={(r) => void openFile(file.path, carrier, file.template?.id ?? null, r)} />
-                  </span>
-                  <span className="faint nowrap">
-                    자리수 {match?.digitsMin ?? file.digitsMin}~{match?.digitsMax ?? file.digitsMax}
-                  </span>
-                </div>
+                {file.selfSheet ? (
+                  <div className="upl-colbar">
+                    <span className="upl-step-no">2</span>
+                    <span className="badge blue">송장 입력 엑셀</span>
+                    <span className="muted upl-by">앱에서 만든 파일입니다. 열을 알아서 읽고, 택배사는 행마다 엑셀의 택배사 칸 값을 씁니다.</span>
+                    <span className="spacer" />
+                    <button className="btn ghost sm" onClick={() => setShowPreview((v) => !v)}>
+                      {showPreview ? <ChevronUp size={14} /> : <ChevronDown size={14} />} 파일 위 5행
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="upl-colbar">
+                      <span className="upl-step-no">2</span>
+                      <label className="upl-colsel">
+                        <span>결과 양식</span>
+                        <Select<number>
+                          value={file.template?.id ?? AUTO_TEMPLATE}
+                          options={[
+                            { value: AUTO_TEMPLATE, label: '자동 감지' },
+                            ...templates.map((t) => ({ value: t.id, label: `${t.name}${t.isDefault ? ' (기본)' : ''}` })),
+                            ...(file.template && !templates.some((t) => t.id === file.template!.id) ? [{ value: file.template.id, label: file.template.name }] : [])
+                          ]}
+                          onChange={pickTemplate}
+                          width={210}
+                          className="sm"
+                          disabled={!!busy}
+                          title="결과 파일 양식 — 고르면 바로 다시 읽습니다"
+                        />
+                      </label>
+                      {file.template && HOW_LABEL[file.template.how] && <span className="faint nowrap upl-by">{HOW_LABEL[file.template.how]}</span>}
+                      {!file.template && <span className="faint nowrap upl-by">열 제목·값 패턴으로 찾음</span>}
+                      <button className="btn sm" onClick={() => void saveToTemplate()} disabled={!curTemplate || cols.trackingCol === null || cols.keyCol === null || !!busy} title={curTemplate ? `‘${curTemplate.name}’ 양식을 지금 고른 열로 바꿉니다` : '결과 양식을 고르면 쓸 수 있습니다'}>
+                        <Save size={13} /> 이 양식에 저장
+                      </button>
+                      <button className="btn sm" onClick={() => setSaveAsOpen(true)} disabled={cols.trackingCol === null || cols.keyCol === null || !!busy} title="지금 고른 열을 새 결과 양식으로 저장합니다">
+                        <BookmarkPlus size={13} /> 새 양식으로 저장
+                      </button>
+                      <span className="spacer" />
+                      <button className="btn ghost sm" onClick={() => setShowPreview((v) => !v)}>
+                        {showPreview ? <ChevronUp size={14} /> : <ChevronDown size={14} />} 파일 위 5행
+                      </button>
+                    </div>
+                    <div className="upl-colbar sub">
+                      <ColSelect label="송장번호 열" value={cols.trackingCol} file={file} onChange={(v) => changeCol('trackingCol', v)} by={file.detectedBy.tracking} />
+                      <ColSelect label="고유번호 열" value={cols.keyCol} file={file} onChange={(v) => changeCol('keyCol', v)} by={file.detectedBy.key} />
+                      <ColSelect label="이름 열" value={cols.nameCol} file={file} onChange={(v) => changeCol('nameCol', v)} by={file.detectedBy.name} optional title="수취인 이름 — 주문 이름과 다르면 체크를 해제합니다" />
+                      <ColSelect label="출력시각 열" value={cols.printedAtCol} file={file} onChange={(v) => changeCol('printedAtCol', v)} optional />
+                      <span className="upl-hdrsel">
+                        <span className="faint nowrap">제목 행</span>
+                        <HeaderRowSelect rows={file.topRows} value={file.headerRow} width={180} className="sm" disabled={!!busy} onChange={(r) => void openFile(file.path, carrier, file.template?.id ?? null, r)} />
+                      </span>
+                      <span className="faint nowrap">
+                        자리수 {match?.digitsMin ?? file.digitsMin}~{match?.digitsMax ?? file.digitsMax}
+                      </span>
+                    </div>
+                  </>
+                )}
                 {file.templateNote && (
                   <div className="upl-tplnote">
                     <TriangleAlert size={14} /> {file.templateNote}
@@ -889,8 +908,6 @@ export default function InvoiceUploadPage() {
       />
       <ManualTrackingDialog
         row={manualRow}
-        digitsMin={match?.digitsMin ?? 10}
-        digitsMax={match?.digitsMax ?? 14}
         onClose={() => setManualRow(null)}
         onApply={(no) => {
           if (!file || !manualRow) return

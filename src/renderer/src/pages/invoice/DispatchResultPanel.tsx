@@ -30,6 +30,8 @@ export function countResults(view: DispatchView) {
 export default function DispatchResultPanel({ view, preExcluded }: { view: DispatchView; preExcluded: number }) {
   const { pkg, po } = countResults(view)
   const rows = useMemo(() => [...view.groups].sort((a, b) => ORDER[a.result] - ORDER[b.result] || a.packageNo.localeCompare(b.packageNo)), [view])
+  const carriers = [...new Set(view.groups.map((g) => g.carrier ?? view.carrier))]
+  const carriersSummary = carriers.length > 1 ? `${carrierLabel(carriers[0])} 외 ${carriers.length - 1}곳` : carrierLabel(carriers[0] ?? view.carrier)
   const columns = useMemo<Column<DispatchGroupView>[]>(
     () => [
       { id: 'result', header: '결과', value: (g) => RESULT_LABEL[g.result], width: 86, cell: (g) => <span className={`badge ${RESULT_TONE[g.result]}`}>{RESULT_LABEL[g.result]}</span> },
@@ -37,6 +39,7 @@ export default function DispatchResultPanel({ view, preExcluded }: { view: Dispa
       { id: 'orderIds', header: '주문번호', value: (g) => g.orderIds.join(', '), width: 150, ellipsis: true, className: 'inv-mono' },
       { id: 'receiver', header: '수취인', value: (g) => g.receiverName, width: 86, ellipsis: true },
       { id: 'items', header: '표시명·옵션', value: (g) => g.items.map((i) => i.display).join(', '), width: 220, ellipsis: true },
+      { id: 'carrier', header: '택배사', value: (g) => carrierLabel(g.carrier ?? view.carrier), width: 100, ellipsis: true },
       { id: 'tracking', header: '적용 송장번호', value: (g) => g.trackingNo, width: 130, className: 'inv-mono' },
       { id: 'extra', header: '추가 송장번호', value: (g) => g.extraTrackings.join(', '), width: 140, ellipsis: true, className: 'inv-mono' },
       {
@@ -50,7 +53,7 @@ export default function DispatchResultPanel({ view, preExcluded }: { view: Dispa
       },
       { id: 'reason', header: '사유', value: (g) => groupReason(g), width: 320, ellipsis: true }
     ],
-    []
+    [view.carrier]
   )
   return (
     <div className="upl-result">
@@ -80,7 +83,7 @@ export default function DispatchResultPanel({ view, preExcluded }: { view: Dispa
         </div>
         <div className="upl-result-meta">
           <span>{fmtDateTime(view.processedAt)}</span>
-          <span>{carrierLabel(view.carrier)}</span>
+          <span>{carriersSummary}</span>
           <span>처리 내역 #{view.jobId}</span>
         </div>
       </div>

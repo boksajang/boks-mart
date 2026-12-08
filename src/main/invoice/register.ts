@@ -58,7 +58,7 @@ export function register(): void {
       selectExportRows(packageNos) // 저장할 포장이 없으면 위치를 묻기 전에 알린다
       const def = defaultExportPath(templateId) // 환경설정의 저장 폴더에서 시작
       const opts: Electron.SaveDialogOptions = {
-        title: '택배 엑셀 저장 위치',
+        title: getSettings().shipping.contract ? '택배 엑셀 저장 위치' : '송장 입력 엑셀 저장 위치',
         defaultPath: def.abs,
         buttonLabel: '저장',
         filters: [{ name: def.fileType === 'csv' ? 'CSV 파일' : '엑셀 파일', extensions: [def.fileType] }],

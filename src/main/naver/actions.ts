@@ -1,6 +1,6 @@
 // 네이버 상태 변경 호출 — 다른 화면(주문·송장정보 등록)이 이 함수들만 호출한다.
 // ⚠️ 시그니처(이름·인자·반환형)는 다른 모듈과의 계약이므로 바꾸지 않는다.
-import { CARRIERS, DELAY_REASONS, DISPATCH_BLOCK_CLAIM_STATUS, carrierLabel, type CarrierKey } from '@shared/constants'
+import { CARRIERS, DELAY_REASONS, DISPATCH_BLOCK_CLAIM_STATUS, carrierLabel, isCarrierKey, type CarrierKey } from '@shared/constants'
 import { josa, toNaverIso } from '@shared/format'
 import { getDb, nowIso } from '../db'
 import { emit, notifyChanged, toast, UserError } from '../ipc'
@@ -438,7 +438,7 @@ export async function dispatchGroups(
   groups.forEach((g, idx) => {
     const ids = uniq(g.productOrderIds)
     const tracking = String(g.trackingNo ?? '').replace(/[\s-]/g, '')
-    const naverCode = (CARRIERS as Record<string, { naverCode: string }>)[g.carrier]?.naverCode ?? ''
+    const naverCode = isCarrierKey(g.carrier) ? CARRIERS[g.carrier].naverCode : ''
     let reason: string | null = null
     if (!ids.length) reason = '포장에 상품주문이 없습니다'
     else if (!tracking) reason = '송장번호가 없습니다'

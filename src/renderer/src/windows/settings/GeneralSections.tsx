@@ -1,9 +1,10 @@
 // 수집 · 발송 기본값 · 택배 엑셀 양식 · 송장정보 등록 · 물품명·출력
-import { CARRIERS, CARRIER_KEYS, type CarrierKey } from '@shared/constants'
+import { carrierLabel } from '@shared/constants'
 import { FARE_TYPES, type BundleMode, type FareType, type LabelMulti, type LabelQty, type LabelRule, type MultiBoxRule, type PickingSort, type Settings } from '@shared/settings'
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, Info } from 'lucide-react'
 import { DEFAULT_LABEL_SEPARATOR, formatLabel, showLines } from '@shared/label'
 import { NumberInput, Segmented, Select } from '@/components/Inputs'
+import { CarrierSelect } from '@/components/CarrierSelect'
 import { useSettings } from '@/lib/app-context'
 import TemplateEditor from '@/pages/invoice/TemplateEditor'
 import ResultTemplatesEditor from '@/pages/invoice/ResultTemplatesEditor'
@@ -63,7 +64,6 @@ export function CollectSection() {
 
 // ── 발송 기본값 (마법사와 공용 입력) ───────────────────────
 
-export const CARRIER_OPTIONS = CARRIER_KEYS.map((k) => ({ value: k, label: CARRIERS[k].label }))
 export const FARE_OPTIONS = FARE_TYPES.map((v) => ({ value: v, label: v }))
 export const BUNDLE_OPTIONS: { value: BundleMode; label: string }[] = [
   { value: 'app', label: '앱에서 묶기' },
@@ -73,21 +73,75 @@ export const BUNDLE_OPTIONS: { value: BundleMode; label: string }[] = [
 
 type Shipping = Settings['shipping']
 
+/** 계약 택배사가 없을 때의 발송 흐름 안내 (마법사·환경설정 공용) */
+export function NoContractGuide({ carrier, compact }: { carrier: Settings['shipping']['carrier']; compact?: boolean }) {
+  return (
+    <div className="guide-box" role="note">
+      <div className="guide-box-head">
+        <Info size={15} /> 계약 택배사가 없어도 그대로 발송처리할 수 있습니다
+      </div>
+      <p>
+        편의점(GS25·CU) 택배, 우체국 창구, 택배사 앱 방문 접수 등 <b>어디로 보내든 송장번호만 있으면</b> 네이버 발송처리가 됩니다. 계약은 택배사 프로그램과 양식을 쓰느냐의 차이일 뿐, 고를 수 있는 택배사는 같습니다.
+      </p>
+      <ol>
+        <li>
+          <b>송장 만들기</b>에서 <b>송장 입력 엑셀</b>을 저장합니다. 양식을 고를 필요 없이 앱이 정해진 양식(받는 분·연락처·주소·물품·택배사·송장번호)으로 만듭니다.
+        </li>
+        <li>엑셀의 주소를 보고 택배를 접수합니다.</li>
+        <li>
+          받은 송장번호를 엑셀의 노란 칸에 적습니다. 택배사 칸에는 <b>{carrierLabel(carrier)}</b>가 미리 들어가며, 다른 택배사로 보낸 건은 칸을 눌러 목록에서 고르면 됩니다.
+        </li>
+        <li>
+          <b>송장정보 등록</b>에 그 파일을 올리면 포장번호로 주문을 찾아 네이버에 한 번에 발송처리합니다.
+        </li>
+      </ol>
+      {!compact && (
+        <ul className="guide-box-notes">
+          <li>택배 엑셀 양식·결과 파일 양식은 쓰지 않으므로 설정하지 않아도 됩니다.</li>
+          <li>운임·운임구분·보내는 사람은 택배사 프로그램에 넣는 값이라 입력하지 않습니다.</li>
+          <li>나중에 택배사와 계약하면 환경설정 &gt; 발송 기본값에서 ‘있음’으로 바꾸세요. 그때부터 택배사 양식으로 엑셀을 만듭니다.</li>
+        </ul>
+      )}
+    </div>
+  )
+}
+
 export function ShippingFields({ value, onChange, wizard }: { value: Shipping; onChange: (p: Partial<Shipping>) => void; wizard?: boolean }) {
+  const contract = value.contract
+  const bundleOptions = contract ? BUNDLE_OPTIONS : BUNDLE_OPTIONS.filter((o) => o.value !== 'carrier')
   return (
     <>
-      <Row label="택배사">
-        <Select<CarrierKey> value={value.carrier} options={CARRIER_OPTIONS} onChange={(v) => onChange({ carrier: v })} width={180} />
+      <Row label="계약 택배사" hint={contract ? '택배사와 계약해 택배사 프로그램으로 송장을 출력합니다.' : '편의점·우체국·택배사 앱 등으로 그때그때 접수합니다.'}>
+        <Segmented<'yes' | 'no'>
+          value={contract ? 'yes' : 'no'}
+          options={[
+            { value: 'yes', label: '있음' },
+            { value: 'no', label: '없음' }
+          ]}
+          onChange={(v) => onChange(v === 'yes' ? { contract: true } : { contract: false, ...(value.bundleMode === 'carrier' ? { bundleMode: 'app' as const } : {}) })}
+        />
       </Row>
-      <Row label="운임구분">
-        <Segmented<FareType> value={value.fareType} options={FARE_OPTIONS} onChange={(v) => onChange({ fareType: v })} />
+      <Row label={contract ? '택배사' : '주로 쓰는 택배사'} hint={contract ? '계약한 택배사입니다. 택배 엑셀 양식과 발송처리에 씁니다.' : '송장 입력 엑셀의 택배사 칸에 미리 넣을 값입니다. 건마다 바꿀 수 있습니다.'}>
+        <CarrierSelect value={value.carrier} onChange={(v) => onChange({ carrier: v })} width={220} />
       </Row>
-      <Row label={wizard ? <>기본 운임 <span className="st-req">필수</span></> : '기본 운임'} hint="택배 엑셀의 운임 칸에 들어갑니다. 계약 운임을 입력하세요.">
-        <span className="inline">
-          <NumberInput value={value.fare} onChange={(v) => onChange({ fare: v })} min={0} max={1000000} width={120} placeholder="예: 3000" />
-          <span className="muted">원</span>
-        </span>
-      </Row>
+      {!contract && (
+        <div className="st-row st-row-full">
+          <NoContractGuide carrier={value.carrier} />
+        </div>
+      )}
+      {contract && (
+        <>
+          <Row label="운임구분">
+            <Segmented<FareType> value={value.fareType} options={FARE_OPTIONS} onChange={(v) => onChange({ fareType: v })} />
+          </Row>
+          <Row label={wizard ? <>기본 운임 <span className="st-req">필수</span></> : '기본 운임'} hint="택배 엑셀의 운임 칸에 들어갑니다. 계약 운임을 입력하세요.">
+            <span className="inline">
+              <NumberInput value={value.fare} onChange={(v) => onChange({ fare: v })} min={0} max={1000000} width={120} placeholder="예: 3000" />
+              <span className="muted">원</span>
+            </span>
+          </Row>
+        </>
+      )}
       <Row label="기본 박스수량">
         <span className="inline">
           <NumberInput value={value.boxQty} onChange={(v) => onChange({ boxQty: v ?? 1 })} min={1} max={99} width={80} />
@@ -95,7 +149,7 @@ export function ShippingFields({ value, onChange, wizard }: { value: Shipping; o
         </span>
       </Row>
       <Row label="합포장 방식" hint="같은 날 같은 주소로 온 주문을 한 상자로 묶는 방법입니다.">
-        <Select<BundleMode> value={value.bundleMode} options={BUNDLE_OPTIONS} onChange={(v) => onChange({ bundleMode: v })} width={220} />
+        <Select<BundleMode> value={value.bundleMode} options={bundleOptions} onChange={(v) => onChange({ bundleMode: v })} width={220} />
       </Row>
       {!wizard && (
         <Row label="발송지연 경고 기준" hint="결제 후 이 영업일이 지나도록 발송하지 않은 주문을 주황색으로 표시합니다.">
@@ -106,16 +160,18 @@ export function ShippingFields({ value, onChange, wizard }: { value: Shipping; o
           </span>
         </Row>
       )}
-      <Row label={wizard ? <>보내는 사람 <span className="st-opt">선택</span></> : '보내는 사람'} hint="체크하면 택배 엑셀에 보내는 사람 정보를 넣습니다." align="start">
-        <div className="col" style={{ gap: 8, width: '100%' }}>
-          <Switch checked={value.sender.include} onChange={(v) => onChange({ sender: { ...value.sender, include: v } })} label="택배 엑셀에 포함" />
-          <div className="st-sender">
-            <TextInput value={value.sender.name} onCommit={(v) => onChange({ sender: { ...value.sender, name: v } })} placeholder="이름 또는 상호" maxLength={40} />
-            <TextInput value={value.sender.tel} onCommit={(v) => onChange({ sender: { ...value.sender, tel: v } })} placeholder="전화번호" type="tel" maxLength={20} />
-            <TextInput className="wide" value={value.sender.address} onCommit={(v) => onChange({ sender: { ...value.sender, address: v } })} placeholder="주소" maxLength={200} />
+      {contract && (
+        <Row label={wizard ? <>보내는 사람 <span className="st-opt">선택</span></> : '보내는 사람'} hint="체크하면 택배 엑셀에 보내는 사람 정보를 넣습니다." align="start">
+          <div className="col" style={{ gap: 8, width: '100%' }}>
+            <Switch checked={value.sender.include} onChange={(v) => onChange({ sender: { ...value.sender, include: v } })} label="택배 엑셀에 포함" />
+            <div className="st-sender">
+              <TextInput value={value.sender.name} onCommit={(v) => onChange({ sender: { ...value.sender, name: v } })} placeholder="이름 또는 상호" maxLength={40} />
+              <TextInput value={value.sender.tel} onCommit={(v) => onChange({ sender: { ...value.sender, tel: v } })} placeholder="전화번호" type="tel" maxLength={20} />
+              <TextInput className="wide" value={value.sender.address} onCommit={(v) => onChange({ sender: { ...value.sender, address: v } })} placeholder="주소" maxLength={200} />
+            </div>
           </div>
-        </div>
-      </Row>
+        </Row>
+      )}
     </>
   )
 }
@@ -143,7 +199,9 @@ export function ExportSection() {
 // ── 송장정보 등록 ──────────────────────────────────────────
 
 export function UploadSection() {
-  const s = useSettings().upload
+  const all = useSettings()
+  const s = all.upload
+  const contract = all.shipping.contract
   const { save } = useSave()
   return (
     <>
@@ -161,9 +219,22 @@ export function UploadSection() {
         </Row>
       </Group>
       <Group title="결과 파일 양식">
-        <div className="st-embed">
-          <ResultTemplatesEditor />
-        </div>
+        {contract ? (
+          <div className="st-embed">
+            <ResultTemplatesEditor />
+          </div>
+        ) : (
+          <div className="st-pad">
+            <div className="guide-box" role="note">
+              <div className="guide-box-head">
+                <Info size={15} /> 계약 택배사 없음 — 결과 파일 양식이 필요 없습니다
+              </div>
+              <p>
+                송장정보 등록에는 앱이 만든 <b>송장 입력 엑셀</b>을 그대로 올리면 됩니다. 앱이 열을 알아서 읽고, 택배사는 행마다 엑셀의 택배사 칸 값을 씁니다. 택배사와 계약하면 발송 기본값에서 계약 택배사를 ‘있음’으로 바꾼 뒤 이곳에서 택배사 결과 파일 양식을 등록하세요.
+              </p>
+            </div>
+          </div>
+        )}
       </Group>
     </>
   )

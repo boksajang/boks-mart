@@ -6,42 +6,7 @@ export const APP_NAME = 'boks-mart'
 export const PACKAGE_NO_RE = /^\d{6}-\d{3,4}$/
 export const APP_TITLE = '복스마트'
 
-/** 앱 내부 택배사 키 → 표시명·네이버 코드·송장 자리수 기본값 */
-export const CARRIERS = {
-  LOGEN: { label: '로젠택배', naverCode: 'KGB', digitsMin: 10, digitsMax: 14 },
-  CJ: { label: 'CJ대한통운', naverCode: 'CJGLS', digitsMin: 10, digitsMax: 14 },
-  LOTTE: { label: '롯데택배', naverCode: 'HYUNDAI', digitsMin: 10, digitsMax: 14 },
-  HANJIN: { label: '한진택배', naverCode: 'HANJIN', digitsMin: 10, digitsMax: 14 },
-  EPOST: { label: '우체국택배', naverCode: 'EPOST', digitsMin: 10, digitsMax: 14 },
-  KDEXP: { label: '경동택배', naverCode: 'KDEXP', digitsMin: 10, digitsMax: 14 },
-  ETC: { label: '기타', naverCode: '', digitsMin: 8, digitsMax: 20 }
-} as const
-export type CarrierKey = keyof typeof CARRIERS
-export const CARRIER_KEYS = Object.keys(CARRIERS) as CarrierKey[]
-
-export function carrierLabel(key: string | null | undefined): string {
-  if (!key) return ''
-  return (CARRIERS as Record<string, { label: string }>)[key]?.label ?? key
-}
-/** 파일 이름 → 택배사 추정 (예: '로젠_결과.xlsx' → LOGEN). 모르면 null */
-const CARRIER_NAME_HINTS: [CarrierKey, RegExp][] = [
-  ['LOGEN', /로젠|logen|kgb/i],
-  ['CJ', /cj|대한통운/i],
-  ['LOTTE', /롯데|lotte/i],
-  ['HANJIN', /한진|hanjin/i],
-  ['EPOST', /우체국|epost|우편/i],
-  ['KDEXP', /경동|kdexp/i]
-]
-export function carrierFromFileName(name: string | null | undefined): CarrierKey | null {
-  const s = (name ?? '').normalize('NFC')
-  return CARRIER_NAME_HINTS.find(([, re]) => re.test(s))?.[0] ?? null
-}
-
-export function carrierFromNaverCode(code: string | null | undefined): CarrierKey | null {
-  if (!code) return null
-  const hit = CARRIER_KEYS.find((k) => CARRIERS[k].naverCode === code)
-  return hit ?? null
-}
+export * from './carriers'
 
 /** 네이버 상품주문 상태 */
 export const PRODUCT_ORDER_STATUS: Record<string, string> = {

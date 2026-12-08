@@ -5,7 +5,7 @@ import { Ticket } from 'lucide-react'
 import { Modal } from '@/components/Modal'
 import { useToast } from '@/components/Toast'
 import { api } from '@/lib/api'
-import { carrierLabel } from '@shared/constants'
+import { carrierLabel, isValidTracking, normTracking, trackingRuleText } from '@shared/constants'
 import { fmtDateTime } from '@shared/format'
 import { PACKAGE_STATUS_LABEL, TRACKING_ROLE_LABEL, type TrackingInfo } from '@shared/ipc/invoice'
 import './invoice.css'
@@ -40,8 +40,8 @@ function TrackingChangeBody({ packageNo, productOrderId, onClose }: TrackingChan
     }
   }, [packageNo, productOrderId])
 
-  const digits = no.replace(/[\s-]/g, '')
-  const valid = !!info && /^\d+$/.test(digits) && digits.length >= info.digitsMin && digits.length <= info.digitsMax && digits !== info.currentTracking
+  const digits = normTracking(no, info ?? undefined)
+  const valid = !!info && isValidTracking(digits, info) && digits !== info.currentTracking
   const canChange = !!info && (info.packageNo !== null || info.dispatched)
 
   const save = async () => {
@@ -142,15 +142,15 @@ function TrackingChangeBody({ packageNo, productOrderId, onClose }: TrackingChan
               id="inv-new-tracking"
               className="input inv-mono"
               value={no}
-              inputMode="numeric"
-              placeholder={`숫자 ${info.digitsMin}~${info.digitsMax}자리`}
+              inputMode={info.alnum ? 'text' : 'numeric'}
+              placeholder={trackingRuleText(info)}
               onChange={(e) => setNo(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && void save()}
               disabled={!canChange}
               data-autofocus
             />
             {no && !valid && (
-              <span className="hint text-warn">{digits === info.currentTracking ? '지금 송장번호와 같습니다.' : `숫자 ${info.digitsMin}~${info.digitsMax}자리로 입력하세요.`}</span>
+              <span className="hint text-warn">{digits === info.currentTracking ? '지금 송장번호와 같습니다.' : `${trackingRuleText(info)}로 입력하세요.`}</span>
             )}
           </div>
           <div className="field">

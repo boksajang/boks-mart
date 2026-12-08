@@ -59,7 +59,7 @@ let pk: Record<string, PackageRow> = {}
 function match(rows: { key: string; tracking: string; printedAt?: string }[], extra: Partial<Parameters<typeof matchFileRows>[1]> = {}): MatchResult {
   return matchFileRows(
     rows.map((r, i) => ({ seq: i + 2, key: r.key, tracking: r.tracking, printedAt: r.printedAt ?? null })),
-    { carrier: 'LOGEN', digitsMin: 10, digitsMax: 14, multiBoxRule: 'first', lookup: lookup(), ...extra }
+    { carrier: 'LOGEN', multiBoxRule: 'first', lookup: lookup(), ...extra }
   )
 }
 
@@ -167,7 +167,7 @@ describe('invoice upload', () => {
         { seq: 3, key: pk.C.packageNo, tracking: '320000000002', printedAt: null, name: '김철수' },
         { seq: 4, key: pk.F.packageNo, tracking: '320000000003', printedAt: null, name: null }
       ],
-      { carrier: 'LOGEN', digitsMin: 10, digitsMax: 14, multiBoxRule: 'first', lookup: lookup() }
+      { carrier: 'LOGEN', multiBoxRule: 'first', lookup: lookup() }
     )
     const a = r.rows.find((x) => x.packageNo === pk.A.packageNo)!
     expect(a.verdict).toBe('ok')
@@ -343,7 +343,8 @@ describe('invoice upload', () => {
     const aoa = XLSX.utils.sheet_to_json<string[]>(wb.Sheets['발송결과'], { header: 1, defval: '' })
     expect(aoa[0][0]).toBe('발송 결과 리포트')
     const head = aoa.findIndex((r) => r[0] === '결과')
-    expect(aoa[head]).toEqual(['결과', '포장번호', '주문번호', '상품주문번호', '수취인', '표시명·옵션', '적용 송장번호', '추가 송장번호', '사유'])
+    expect(aoa[head]).toEqual(['결과', '포장번호', '주문번호', '상품주문번호', '수취인', '표시명·옵션', '택배사', '적용 송장번호', '추가 송장번호', '사유'])
+    expect(aoa[head + 3][6]).toBe('로젠택배')
     expect(aoa[head + 1][0]).toBe('실패')
     expect(aoa[head + 3][0]).toBe('성공')
 

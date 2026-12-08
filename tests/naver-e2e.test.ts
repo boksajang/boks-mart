@@ -133,7 +133,8 @@ describe('naver e2e with mock server', () => {
       { packageNo: '261124-002', productOrderIds: [...pair[0].ids, ...pair[1].ids], carrier: 'CJ', trackingNo: '600000000002' },
       { packageNo: '261124-003', productOrderIds: cancelReqOrder.ids, carrier: 'CJ', trackingNo: '600000000003' },
       { packageNo: '261124-004', productOrderIds: groupD.ids, carrier: 'CJ', trackingNo: '600000000004' },
-      { packageNo: '261124-005', productOrderIds: groupE.ids, carrier: 'ETC', trackingNo: '600000000005' }
+      // 목록에 없는 택배사 키 — 네이버 코드가 없어 미리 제외 (기타택배 ETC는 이제 네이버 CH1로 보낸다)
+      { packageNo: '261124-005', productOrderIds: groupE.ids, carrier: 'NOPE' as DispatchGroupInput['carrier'], trackingNo: '600000000005' }
     ]
     const out = await dispatchGroups(groups, { fileName: 'cj_result.xlsx' })
     const g = Object.fromEntries(out.groups.map((x) => [x.packageNo, x]))

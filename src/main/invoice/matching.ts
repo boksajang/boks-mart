@@ -1,12 +1,12 @@
 // 매칭 미리보기 (6장 3단계, 6-1 판정) — 결과 파일 행 → 포장 그룹별 판정
 import { getDb, selectIn } from '../db'
 import { getSettings } from '../services/config'
-import { type CarrierKey, DISPATCH_BLOCK_CLAIM_STATUS, PACKAGE_NO_RE } from '@shared/constants'
+import { type CarrierKey, DISPATCH_BLOCK_CLAIM_STATUS, PACKAGE_NO_RE, carrierFromText, isValidTracking, normTracking, trackingRule, trackingRuleText } from '@shared/constants'
 import type { MultiBoxRule } from '@shared/settings'
 import type { MatchRequest, MatchResult, MatchRow, MatchTracking, MatchVerdict, PackageRow, TrackingRole } from '@shared/ipc/invoice'
 import { MATCH_VERDICT_LABEL } from '@shared/ipc/invoice'
 import { getPackageRows } from './packages'
-import { readResultGrid, carrierDigits, detectColumns, digitsOnly, isTrackingValue, namesMatch } from './resultFile'
+import { readResultGrid, detectColumns, digitsOnly, namesMatch } from './resultFile'
 
 export interface FileRow {
   /** 원본 행 번호(1부터) */
@@ -16,12 +16,14 @@ export interface FileRow {
   printedAt: string | null
   /** 이름 열 값 (이름 열이 없으면 null) */
   name?: string | null
+  /** 택배사 열 값 (앱이 만든 송장 입력 엑셀 — 행마다 택배사). 택배사 열이 없으면 undefined */
+  carrierText?: string
 }
 
 const PO_SPLIT = /[\s,;/|]+/
 
 /** 표 → 파일 행 목록 */
-export function extractFileRows(rows: string[][], headerRow: number, trackingCol: number, keyCol: number, printedAtCol: number | null | undefined, nameCol?: number | null): FileRow[] {
+export function extractFileRows(rows: string[][], headerRow: number, trackingCol: number, keyCol: number, printedAtCol: number | null | undefined, nameCol?: number | null, carrierCol?: number | null): FileRow[] {
   const out: FileRow[] = []
   const has = (c: number | null | undefined): c is number => c !== null && c !== undefined && c >= 0
   for (let i = headerRow + 1; i < rows.length; i++) {
@@ -33,6 +35,7 @@ export function extractFileRows(rows: string[][], headerRow: number, trackingCol
     const p = has(printedAtCol) ? (r[printedAtCol] ?? '').trim() : ''
     const fr: FileRow = { seq: i + 1, key: (r[keyCol] ?? '').trim().normalize('NFC'), tracking: (r[trackingCol] ?? '').trim(), printedAt: p || null }
     if (has(nameCol)) fr.name = (r[nameCol] ?? '').trim().normalize('NFC') || null
+    if (has(carrierCol)) fr.carrierText = (r[carrierCol] ?? '').trim().normalize('NFC')
     out.push(fr)
   }
   return out
@@ -102,9 +105,8 @@ interface Group {
 export function matchFileRows(
   fileRows: FileRow[],
   opts: {
+    /** 기본 택배사 (택배사 열이 없을 때 모든 행에 적용) */
     carrier: CarrierKey
-    digitsMin: number
-    digitsMax: number
     multiBoxRule: MultiBoxRule
     manualLinks?: Record<string, string>
     manualTracking?: Record<string, string>
@@ -171,12 +173,19 @@ export function matchFileRows(
   const out: MatchRow[] = []
   const notOrders: MatchRow[] = []
 
+  const defaultRule = trackingRule(opts.carrier)
   for (const id of order) {
     const g = groups.get(id)!
+    // 택배사 열(송장 입력 엑셀)이 있으면 송장번호가 든 첫 행의 택배사, 없으면 기본 택배사
+    const perRow = g.rows.some((fr) => fr.carrierText !== undefined)
+    const carrierRow = g.rows.find((fr) => fr.tracking.trim()) ?? g.rows[0]
+    const fileCarrier = perRow ? carrierFromText(carrierRow.carrierText) : null
+    const carrier = fileCarrier ?? opts.carrier
+    const rule = perRow ? trackingRule(carrier) : defaultRule
     const manual = opts.manualTracking?.[id]
     const rawTrackings: MatchTracking[] = manual
-      ? [{ no: digitsOnly(manual), seq: g.rows[0].seq, printedAt: null, valid: isTrackingValue(manual, opts.digitsMin, opts.digitsMax), role: 'use' }]
-      : g.rows.map((fr) => ({ no: digitsOnly(fr.tracking), seq: fr.seq, printedAt: fr.printedAt, valid: isTrackingValue(fr.tracking, opts.digitsMin, opts.digitsMax), role: 'discard' as TrackingRole }))
+      ? [{ no: normTracking(manual, rule), seq: g.rows[0].seq, printedAt: null, valid: isValidTracking(manual, rule), role: 'use' }]
+      : g.rows.map((fr) => ({ no: normTracking(fr.tracking, rule), seq: fr.seq, printedAt: fr.printedAt, valid: isValidTracking(fr.tracking, rule), role: 'discard' as TrackingRole }))
     // 같은 번호 중복 제거
     const seen = new Set<string>()
     const trackings = orderTrackings(rawTrackings.filter((t) => (t.no && seen.has(t.no) ? false : (seen.add(t.no), true))))
@@ -195,7 +204,7 @@ export function matchFileRows(
       applied: null,
       boxFile: valid.length,
       boxExport: pkg ? (pkg.exportBoxQty ?? pkg.boxQty) : null,
-      carrier: opts.carrier,
+      carrier,
       productOrderIds: pkg?.productOrderIds ?? [],
       orderIds: pkg?.orderIds ?? [],
       reason: '',
@@ -238,7 +247,7 @@ export function matchFileRows(
       continue
     }
     if (!valid.length) {
-      finish('invalid', trackings.length && trackings.some((t) => t.no) ? `송장번호가 숫자 ${opts.digitsMin}~${opts.digitsMax}자리가 아닙니다. 셀을 더블클릭해 직접 입력하세요.` : '송장번호가 비어 있습니다. 셀을 더블클릭해 직접 입력하세요.')
+      finish('invalid', trackings.length && trackings.some((t) => t.no) ? `송장번호가 ${trackingRuleText(rule)}가 아닙니다. 셀을 더블클릭해 직접 입력하세요.` : '송장번호가 비어 있습니다. 셀을 더블클릭해 직접 입력하세요.')
       continue
     }
     const invalidNote = invalidCount ? ` (잘못된 번호 ${invalidCount}개 제외)` : ''
@@ -270,6 +279,12 @@ export function matchFileRows(
       finish('cancel', '포장 안에 취소요청 상품주문이 있어 그룹 전체를 제외합니다. 스마트스토어센터에서 처리하세요.')
       continue
     }
+    if (perRow && !fileCarrier) {
+      for (const t of trackings) t.role = 'discard'
+      const text = carrierRow.carrierText?.trim()
+      finish('invalid', text ? `택배사 ‘${text}’를 알 수 없습니다. 엑셀의 택배사 칸에서 목록의 택배사를 고른 뒤 다시 매칭하세요.` : '택배사 칸이 비어 있습니다. 엑셀의 택배사 칸에서 택배사를 고른 뒤 다시 매칭하세요.')
+      continue
+    }
 
     const expected = Math.max(1, row.boxExport ?? 1)
     if (valid.length === 1) {
@@ -294,7 +309,7 @@ export function matchFileRows(
     finish('reprint', `송장 ${valid.length}개 / 엑셀 박스수량 ${expected} — 재출력한 것으로 보입니다. 행을 더블클릭해 쓸 번호를 확인하세요.${invalidNote}`, true, false)
   }
 
-  return { rows: [...out, ...notOrders], counts, digitsMin: opts.digitsMin, digitsMax: opts.digitsMax, multiBoxRule: opts.multiBoxRule }
+  return { rows: [...out, ...notOrders], counts, digitsMin: defaultRule.digitsMin, digitsMax: defaultRule.digitsMax, multiBoxRule: opts.multiBoxRule }
 }
 
 /** IPC: 파일 다시 읽어 매칭 */
@@ -307,13 +322,11 @@ export function matchResultFile(req: MatchRequest): MatchResult {
     nameCol = d.headerRow >= 0 ? d.nameCol : null
   }
   if (nameCol === req.keyCol || nameCol === req.trackingCol) nameCol = null
-  const fileRows = extractFileRows(grid.rows, req.headerRow, req.trackingCol, req.keyCol, req.printedAtCol, nameCol)
-  const digits = carrierDigits(req.carrier)
+  const carrierCol = req.carrierCol ?? null
+  const fileRows = extractFileRows(grid.rows, req.headerRow, req.trackingCol, req.keyCol, req.printedAtCol, nameCol, carrierCol)
   const keys = fileRows.map((r) => r.key).concat(Object.values(req.manualLinks ?? {}))
   return matchFileRows(fileRows, {
     carrier: req.carrier,
-    digitsMin: digits.digitsMin,
-    digitsMax: digits.digitsMax,
     multiBoxRule: req.multiBoxRule ?? getSettings().upload.multiBoxRule,
     manualLinks: req.manualLinks,
     manualTracking: req.manualTracking,

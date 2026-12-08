@@ -227,9 +227,9 @@ export function safeFileName(name: string): string {
 }
 
 /** 택배 엑셀 파일명 — 패턴의 {택배사}·{양식}·{YYMMDD}… 치환 (저장과 설정 화면 미리보기 공용) */
-export function makeExportFileName(pattern: string, t: { carrier: CarrierKey; name: string }, now: Date = new Date()): string {
+export function makeExportFileName(pattern: string, t: { carrier: CarrierKey; name: string; carrierText?: string }, now: Date = new Date()): string {
   const tk = stampTokens(now)
-  const map: Record<string, string> = { 택배사: carrierLabel(t.carrier).replace(/택배$/, '') || t.name, 양식: t.name, ...tk }
+  const map: Record<string, string> = { 택배사: t.carrierText ?? (carrierLabel(t.carrier).replace(/택배$/, '') || t.name), 양식: t.name, ...tk }
   const out = (pattern || '{택배사}_{YYMMDD}_{HHmm}').trim().replace(/\{([^{}]+)\}/g, (m, k: string) => map[k.trim()] ?? m)
   return safeFileName(out) || `택배접수_${tk.YYMMDD}_${tk.HHmm}`
 }

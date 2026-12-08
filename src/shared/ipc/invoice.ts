@@ -305,6 +305,8 @@ export interface ResultFileInfo {
   /** 송장번호 자리수 (택배사 기본값) */
   digitsMin: number
   digitsMax: number
+  /** 앱이 만든 송장 입력 엑셀이면 택배사 열 위치 (행마다 택배사). 아니면 null */
+  selfSheet: { carrierCol: number } | null
 }
 
 export interface ReadResultRequest {
@@ -382,6 +384,8 @@ export interface MatchRequest {
   printedAtCol?: number | null
   /** 수취인 이름 열 (대조용) — 생략하면 열 제목으로 찾고, null이면 대조하지 않음 */
   nameCol?: number | null
+  /** 택배사 열 (앱이 만든 송장 입력 엑셀). 있으면 행마다 그 택배사를 쓴다 */
+  carrierCol?: number | null
   /** 매칭 실패 행 직접 연결: 원본 고유번호 → 포장번호 */
   manualLinks?: Record<string, string>
   /** 송장번호 직접 입력: 행 id → 송장번호 */
@@ -399,6 +403,8 @@ export interface MatchResult {
 
 export interface UploadSaveRow {
   packageNo: string
+  /** 이 행의 택배사 (생략하면 요청의 택배사) */
+  carrier?: CarrierKey
   verdict: MatchVerdict
   trackings: { no: string; seq: number; printedAt: string | null; role: TrackingRole }[]
   /** 송장 변경 행 반영 여부 */
@@ -417,7 +423,8 @@ export interface DispatchRequest {
   carrier: CarrierKey
   fileName?: string | null
   retryOf?: number | null
-  groups: { packageNo: string; trackingNo: string; productOrderIds?: string[] }[]
+  /** carrier: 이 포장의 택배사 (생략하면 요청의 택배사) */
+  groups: { packageNo: string; trackingNo: string; productOrderIds?: string[]; carrier?: CarrierKey }[]
 }
 
 export interface DispatchItemView {
@@ -431,6 +438,7 @@ export interface DispatchItemView {
 
 export interface DispatchGroupView {
   packageNo: string
+  carrier: CarrierKey
   trackingNo: string
   extraTrackings: string[]
   result: 'success' | 'partial' | 'fail' | 'excluded'
@@ -454,7 +462,7 @@ export interface RetryJobInfo {
   carrier: CarrierKey
   fileName: string | null
   startedAt: string
-  groups: { packageNo: string; trackingNo: string; productOrderIds: string[]; receiverName: string; contentsText: string; reason: string }[]
+  groups: { packageNo: string; carrier: CarrierKey; trackingNo: string; productOrderIds: string[]; receiverName: string; contentsText: string; reason: string }[]
 }
 
 export interface ReportExcludedRow {
@@ -483,7 +491,8 @@ export interface TrackingInfo {
   productOrderIds: string[]
   trackings: { no: string; role: TrackingRole; source: string; receivedAt: string }[]
   digitsMin: number
-  digitsMax: number
+  digitsMax: number  /** 영문이 섞인 송장번호 허용 (국제 배송) */
+  alnum: boolean
 }
 
 export interface TrackingChangeRequest {

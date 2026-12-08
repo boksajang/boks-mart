@@ -9,7 +9,7 @@ import { resolveOutputDir, toAppRelative } from '../appPaths'
 import { UserError } from '../ipc'
 import { writeOrExplain } from '../saveFile'
 import { dispatchGroups, type DispatchGroupInput } from '../naver/actions'
-import { APP_NAME, CARRIERS, carrierLabel, type CarrierKey } from '@shared/constants'
+import { APP_NAME, carrierLabel, isCarrierKey, isValidTracking, normTracking, type CarrierKey } from '@shared/constants'
 import { fmtDateTime, josa, stampTokens } from '@shared/format'
 import {
   MATCH_VERDICT_LABEL,
@@ -23,13 +23,15 @@ import {
 } from '@shared/ipc/invoice'
 import { getPackageRows } from './packages'
 import { applyTrackingChangeAfterDispatch, recordTrackings } from './tracking'
-import { carrierDigits, isTrackingValue, digitsOnly } from './resultFile'
+import { carrierDigits, digitsOnly } from './resultFile'
 import { uniquePath } from './exportExcel'
 
 /** 결과 파일의 송장번호 저장 (사용/추가 박스/폐기) + 송장 변경 반영 + 처리 내역(UPLOAD) */
 export function saveUpload(file: { name: string; stored: string | null }, carrier: CarrierKey, rows: UploadSaveRow[]): UploadSaveResult {
-  if (!(carrier in CARRIERS)) throw new UserError('택배사를 선택하세요.')
+  if (!isCarrierKey(carrier)) throw new UserError('택배사를 선택하세요.')
   const targets = rows.filter((r) => r.packageNo && r.trackings.some((t) => t.no))
+  const carrierOf = (r: UploadSaveRow): CarrierKey => (isCarrierKey(r.carrier) ? r.carrier : carrier)
+  const carriers = [...new Set(targets.map(carrierOf))]
   const fileRel = file.stored
   const fileName = file.name
   const changes = targets.filter((r) => r.verdict === 'change' && r.applyChange)
@@ -38,8 +40,8 @@ export function saveUpload(file: { name: string; stored: string | null }, carrie
     total: 0,
     totalPackages: targets.length,
     file: fileRel,
-    memo: `${carrierLabel(carrier)} 결과 파일 ${fileName}: 포장 ${targets.length}건, 송장 ${trackingCount}개${changes.length ? `, 송장 변경 ${changes.length}건` : ''}`,
-    meta: { carrier, fileName }
+    memo: `${carriersText(carriers.length ? carriers : [carrier])} 결과 파일 ${fileName}: 포장 ${targets.length}건, 송장 ${trackingCount}개${changes.length ? `, 송장 변경 ${changes.length}건` : ''}`,
+    meta: { carrier: carriers.length === 1 ? carriers[0] : carrier, carriers, fileName }
   })
   let fixQueued = 0
   let saved = 0
@@ -48,6 +50,7 @@ export function saveUpload(file: { name: string; stored: string | null }, carrie
     for (const r of targets) {
       const pkg = getPackageRows([r.packageNo])[0]
       if (!pkg) continue
+      const carrier = carrierOf(r)
       const isChange = r.verdict === 'change'
       const use = r.trackings.find((t) => t.role === 'use')
       if (isChange) {
@@ -93,26 +96,35 @@ export function saveUpload(file: { name: string; stored: string | null }, carrie
   return { jobId, packages: targets.length, trackings: saved, changes: changes.length, fixQueued }
 }
 
+/** 택배사 이름 나열 — 1곳이면 이름, 여러 곳이면 '로젠택배 외 2곳' */
+export function carriersText(keys: CarrierKey[]): string {
+  const u = [...new Set(keys)]
+  if (!u.length) return ''
+  return u.length === 1 ? carrierLabel(u[0]) : `${carrierLabel(u[0])} 외 ${u.length - 1}곳`
+}
+
 function lineDisplay(display: string, option: string | null): string {
   return [display, option].filter((x) => x && x.trim()).join(' ')
 }
 
 /** 발송처리 — 네이버 담당 모듈의 dispatchGroups 호출 후 화면용 결과로 변환 */
 export async function dispatchUpload(req: DispatchRequest): Promise<DispatchView> {
-  if (!(req.carrier in CARRIERS)) throw new UserError('택배사를 선택하세요.')
+  if (!isCarrierKey(req.carrier)) throw new UserError('택배사를 선택하세요.')
   if (!req.groups?.length) throw new UserError('발송처리할 포장을 선택하세요.')
-  const rule = carrierDigits(req.carrier)
   const pkgs = new Map(getPackageRows([...new Set(req.groups.map((g) => g.packageNo))]).map((r) => [r.packageNo, r]))
   const inputs: DispatchGroupInput[] = []
   for (const g of req.groups) {
     const p = pkgs.get(g.packageNo)
     if (!p) throw new UserError(`포장 ${josa(g.packageNo, '을/를')} 찾을 수 없습니다.`)
-    const no = digitsOnly(g.trackingNo)
-    if (!isTrackingValue(no, rule.digitsMin, rule.digitsMax)) throw new UserError(`포장 ${g.packageNo}의 송장번호가 올바르지 않습니다.`)
+    if (g.carrier !== undefined && !isCarrierKey(g.carrier)) throw new UserError(`포장 ${g.packageNo}의 택배사를 알 수 없습니다.`)
+    const carrier = g.carrier ?? req.carrier
+    const rule = carrierDigits(carrier)
+    const no = normTracking(g.trackingNo, rule)
+    if (!isValidTracking(no, rule)) throw new UserError(`포장 ${g.packageNo}의 송장번호가 올바르지 않습니다.`)
     const allowed = new Set(p.productOrderIds)
     const ids = (g.productOrderIds?.length ? g.productOrderIds.filter((x) => allowed.has(x)) : p.productOrderIds).filter(Boolean)
     if (!ids.length) continue
-    inputs.push({ packageNo: g.packageNo, productOrderIds: ids, carrier: req.carrier, trackingNo: no })
+    inputs.push({ packageNo: g.packageNo, productOrderIds: ids, carrier, trackingNo: no })
   }
   if (!inputs.length) throw new UserError('발송처리할 상품주문이 없습니다.')
 
@@ -121,11 +133,13 @@ export async function dispatchUpload(req: DispatchRequest): Promise<DispatchView
   const db = getDb()
   const extraSt = db.prepare(`SELECT tracking_no FROM tracking_numbers WHERE package_no = ? AND role = 'extra' ORDER BY COALESCE(file_seq, id)`)
   const fresh = new Map(getPackageRows([...new Set(outcome.groups.map((g) => g.packageNo))]).map((r) => [r.packageNo, r]))
+  const carrierByPkg = new Map(inputs.map((x) => [x.packageNo, x.carrier]))
   const groups: DispatchGroupView[] = outcome.groups.map((g) => {
     const p = fresh.get(g.packageNo) ?? pkgs.get(g.packageNo)
     const lines = new Map((p?.lines ?? []).map((l) => [l.productOrderId, l]))
     return {
       packageNo: g.packageNo,
+      carrier: carrierByPkg.get(g.packageNo) ?? req.carrier,
       trackingNo: g.trackingNo,
       extraTrackings: (extraSt.all(g.packageNo) as { tracking_no: string }[]).map((x) => x.tracking_no),
       result: g.result,
@@ -154,6 +168,7 @@ const RESULT_ORDER = { fail: 0, excluded: 1, success: 2 } as const
 interface ReportLine {
   result: 'success' | 'fail' | 'excluded'
   packageNo: string
+  carrier: string
   orderId: string
   productOrderId: string
   receiver: string
@@ -170,6 +185,7 @@ export function buildReportLines(req: DispatchReportRequest): ReportLine[] {
       lines.push({
         result: it.result,
         packageNo: g.packageNo,
+        carrier: carrierLabel(g.carrier ?? req.view.carrier),
         orderId: it.orderId,
         productOrderId: it.productOrderId,
         receiver: g.receiverName,
@@ -187,10 +203,10 @@ export function buildReportLines(req: DispatchReportRequest): ReportLine[] {
     const reason = `${MATCH_VERDICT_LABEL[x.verdict]}${x.reason ? ` — ${x.reason}` : ''}`
     if (p && p.lines.length) {
       for (const l of p.lines) {
-        lines.push({ result: 'excluded', packageNo: p.packageNo, orderId: l.orderId, productOrderId: l.productOrderId, receiver: p.receiverName, display: `${lineDisplay(l.display, l.option)} ×${l.quantity}`, tracking: '', extra: x.trackings.join(', '), reason })
+        lines.push({ result: 'excluded', packageNo: p.packageNo, carrier: '', orderId: l.orderId, productOrderId: l.productOrderId, receiver: p.receiverName, display: `${lineDisplay(l.display, l.option)} ×${l.quantity}`, tracking: '', extra: x.trackings.join(', '), reason })
       }
     } else {
-      lines.push({ result: 'excluded', packageNo: x.packageNo ?? x.rawKey, orderId: '', productOrderId: '', receiver: '', display: '', tracking: '', extra: x.trackings.join(', '), reason })
+      lines.push({ result: 'excluded', packageNo: x.packageNo ?? x.rawKey, carrier: '', orderId: '', productOrderId: '', receiver: '', display: '', tracking: '', extra: x.trackings.join(', '), reason })
     }
   }
   return lines.sort((a, b) => RESULT_ORDER[a.result] - RESULT_ORDER[b.result] || a.packageNo.localeCompare(b.packageNo))
@@ -205,10 +221,10 @@ export async function writeReportXlsx(req: DispatchReportRequest, filePath: stri
   const wb = new ExcelJS.Workbook()
   wb.creator = APP_NAME
   const ws = wb.addWorksheet('발송결과')
-  ws.columns = [{ width: 10 }, { width: 14 }, { width: 18 }, { width: 20 }, { width: 12 }, { width: 36 }, { width: 18 }, { width: 22 }, { width: 50 }]
+  ws.columns = [{ width: 10 }, { width: 14 }, { width: 18 }, { width: 20 }, { width: 12 }, { width: 36 }, { width: 16 }, { width: 18 }, { width: 22 }, { width: 50 }]
   ws.addRow(['발송 결과 리포트']).font = { bold: true, size: 14 }
   ws.addRow(['처리 일시', fmtDateTime(req.view.processedAt)])
-  ws.addRow(['택배사', carrierLabel(req.view.carrier)])
+  ws.addRow(['택배사', carriersText(req.view.groups.map((g) => g.carrier ?? req.view.carrier)) || carrierLabel(req.view.carrier)])
   ws.addRow(['구분', '대상', '성공', '실패', '제외'])
   ws.addRow(['포장 기준', pkgCount(null), pkgCount('success'), pkgCount('fail'), pkgCount('excluded')])
   ws.addRow(['상품주문 기준', poCount(null), poCount('success'), poCount('fail'), poCount('excluded')])
@@ -216,14 +232,14 @@ export async function writeReportXlsx(req: DispatchReportRequest, filePath: stri
   for (let r = 2; r <= ws.rowCount; r++) ws.getRow(r).getCell(1).font = { bold: true }
   ws.getRow(4).font = { bold: true }
   ws.addRow([])
-  const head = ws.addRow(['결과', '포장번호', '주문번호', '상품주문번호', '수취인', '표시명·옵션', '적용 송장번호', '추가 송장번호', '사유'])
+  const head = ws.addRow(['결과', '포장번호', '주문번호', '상품주문번호', '수취인', '표시명·옵션', '택배사', '적용 송장번호', '추가 송장번호', '사유'])
   head.font = { bold: true }
   head.eachCell((c) => {
     c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8EBEF' } }
   })
   for (const l of lines) {
-    const row = ws.addRow([RESULT_LABEL[l.result], l.packageNo, l.orderId, l.productOrderId, l.receiver, l.display, l.tracking, l.extra, l.reason])
-    for (const i of [2, 3, 4, 7, 8]) row.getCell(i).numFmt = '@'
+    const row = ws.addRow([RESULT_LABEL[l.result], l.packageNo, l.orderId, l.productOrderId, l.receiver, l.display, l.carrier, l.tracking, l.extra, l.reason])
+    for (const i of [2, 3, 4, 8, 9]) row.getCell(i).numFmt = '@'
     if (l.result === 'fail') row.getCell(1).font = { bold: true, color: { argb: 'FFC12F37' } }
     else if (l.result === 'excluded') row.getCell(1).font = { color: { argb: 'FFA35F00' } }
   }
@@ -268,7 +284,7 @@ export function getRetryJob(jobId: number): RetryJobInfo {
     const r = st.get(po) as { status: string } | undefined
     return !!r && r.status === 'PAYED'
   }
-  const carrierKey = (metaGroups.find((g) => g.carrier in CARRIERS)?.carrier ?? getSettings().shipping.carrier) as CarrierKey
+  const carrierKey = metaGroups.map((g) => g.carrier).find(isCarrierKey) ?? getSettings().shipping.carrier
   const groups: RetryJobInfo['groups'] = []
   const byPkg = new Map(metaGroups.map((g) => [g.packageNo, g]))
   const pkgNos = new Set<string>()
@@ -282,7 +298,7 @@ export function getRetryJob(jobId: number): RetryJobInfo {
     const tracking = mg?.trackingNo ?? failed.find((f) => f.package_no === no && f.tracking_no)?.tracking_no ?? ''
     const reasons = [...new Set(failed.filter((f) => f.package_no === no || ids.includes(f.product_order_id ?? '')).map((f) => [f.error_code, f.message].filter(Boolean).join(' ')))]
     const p = rows.get(no)
-    groups.push({ packageNo: no, trackingNo: tracking, productOrderIds: ids, receiverName: p?.receiverName ?? '', contentsText: p?.contentsText ?? '', reason: reasons.filter(Boolean).join(' / ') })
+    groups.push({ packageNo: no, carrier: isCarrierKey(mg?.carrier) ? mg.carrier : carrierKey, trackingNo: tracking, productOrderIds: ids, receiverName: p?.receiverName ?? '', contentsText: p?.contentsText ?? '', reason: reasons.filter(Boolean).join(' / ') })
   }
   return { jobId, carrier: carrierKey, fileName: job.file, startedAt: job.started_at, groups }
 }

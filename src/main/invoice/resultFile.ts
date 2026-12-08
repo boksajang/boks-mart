@@ -4,7 +4,7 @@ import * as cptable from 'xlsx/dist/cpexcel'
 import fs from 'node:fs'
 import path from 'node:path'
 import { UserError } from '../ipc'
-import { type CarrierKey, CARRIERS, PACKAGE_NO_RE } from '@shared/constants'
+import { type CarrierKey, type TrackingRule, PACKAGE_NO_RE, trackingRule } from '@shared/constants'
 import type { DetectSource, ResultFileColumn } from '@shared/ipc/invoice'
 import { colLetter, normTitle } from '@shared/format'
 
@@ -396,10 +396,9 @@ export function detectColumns(
   return { headerRow, columns, trackingCol, keyCol, printedAtCol, nameCol, trackingBy, keyBy, nameBy, missing }
 }
 
-/** 택배사 송장번호 자리수 (택배사 기본값) */
-export function carrierDigits(carrier: CarrierKey | null | undefined): { digitsMin: number; digitsMax: number } {
-  const def = (carrier && CARRIERS[carrier]) || CARRIERS.ETC
-  return { digitsMin: def.digitsMin, digitsMax: def.digitsMax }
+/** 택배사 송장번호 규칙 (택배사 기본값) */
+export function carrierDigits(carrier: CarrierKey | null | undefined): TrackingRule {
+  return trackingRule(carrier)
 }
 
 // ── 이름 대조 ─────────────────────────────────────────────

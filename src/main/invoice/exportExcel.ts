@@ -9,12 +9,13 @@ import { addJobItems, finishJob, startJob, type JobItemInput } from '../services
 import { resolveOutputDir, toAppRelative } from '../appPaths'
 import { UserError } from '../ipc'
 import { writeOrExplain } from '../saveFile'
-import { APP_NAME } from '@shared/constants'
+import { APP_NAME, carrierLabel, type CarrierKey } from '@shared/constants'
 import { charLen, cutChars, makeExportFileName } from '@shared/format'
 import type { Settings } from '@shared/settings'
 import type { ExportFileType, ExportResult, ExportTemplate, PackageRow, TemplateField } from '@shared/ipc/invoice'
 import { getPackageRows } from './packages'
 import { getTemplate } from './templates'
+import { buildSelfSheet, SELF_SHEET_NAME } from './selfSheet'
 
 export type Cell = string | number
 export interface ExportTable {
@@ -187,10 +188,27 @@ export function selectExportRows(packageNos: string[]): { all: PackageRow[]; row
   return { all, rows, excludedCancel, excludedDispatched }
 }
 
+/** 저장할 엑셀 형식 — 계약 택배사가 없으면 앱 고정 양식(송장 입력 엑셀), 있으면 택배 엑셀 양식 */
+export interface ExportFormat {
+  /** 택배 엑셀 양식 (송장 입력 엑셀이면 null) */
+  template: ExportTemplate | null
+  name: string
+  carrier: CarrierKey
+  /** 파일명 {택배사} 자리 — 송장 입력 엑셀은 택배사가 행마다 다를 수 있어 '송장입력' */
+  carrierText?: string
+  fileType: ExportFileType
+}
+
+export function exportFormat(templateId: number | null | undefined, s: Settings = getSettings()): ExportFormat {
+  if (!s.shipping.contract) return { template: null, name: SELF_SHEET_NAME, carrier: s.shipping.carrier, carrierText: SELF_SHEET_NAME, fileType: 'xlsx' }
+  const t = getTemplate(templateId)
+  return { template: t, name: t.name, carrier: t.carrier, fileType: t.fileType }
+}
+
 /** 설정 기준 기본 저장 경로 (폴더 + 파일명 패턴). 같은 이름이 있으면 _2, _3 … */
-export function defaultExportPath(templateId: number | null | undefined, s: Settings = getSettings(), t: ExportTemplate = getTemplate(templateId)): { abs: string; fellBack: boolean; fileType: ExportFileType } {
+export function defaultExportPath(templateId: number | null | undefined, s: Settings = getSettings(), f: ExportFormat = exportFormat(templateId, s)): { abs: string; fellBack: boolean; fileType: ExportFileType } {
   const { dir, fellBack } = resolveOutputDir(s.export.outputDir)
-  return { abs: uniquePath(dir, makeExportFileName(s.export.fileNamePattern, t), t.fileType), fellBack, fileType: t.fileType }
+  return { abs: uniquePath(dir, makeExportFileName(s.export.fileNamePattern, f), f.fileType), fellBack, fileType: f.fileType }
 }
 
 /** 저장 위치를 고른 경우 확장자를 양식 파일 형식에 맞춘다 */
@@ -202,17 +220,17 @@ function withExportExt(filePath: string, fileType: ExportFileType): string {
 /** 택배 엑셀 저장 — 선택 포장(요청 순서대로), 취소요청·발송완료 포장은 제외. targetPath가 있으면 그 경로에 저장(덮어쓰기) */
 export async function exportPackages(packageNos: string[], templateId: number | null | undefined, targetPath?: string | null): Promise<ExportResult> {
   const s = getSettings()
-  const t = getTemplate(templateId)
+  const f = exportFormat(templateId, s)
+  const t = f.template
   const { all, rows, excludedCancel, excludedDispatched } = selectExportRows(packageNos)
 
-  const table = buildExportTable(t, rows, s)
-  const buf = await writeExportBuffer(table, t.fileType)
+  const buf = t ? await writeExportBuffer(buildExportTable(t, rows, s), t.fileType) : await buildSelfSheet(rows, s)
   let abs: string
   let fellBack = false
   if (targetPath) {
-    abs = withExportExt(targetPath, t.fileType) // 저장 대화상자는 이미 있는 폴더만 돌려주므로 폴더를 만들지 않는다 (드라이브 맨 위 폴더는 mkdir이 EPERM)
+    abs = withExportExt(targetPath, f.fileType) // 저장 대화상자는 이미 있는 폴더만 돌려주므로 폴더를 만들지 않는다 (드라이브 맨 위 폴더는 mkdir이 EPERM)
   } else {
-    const d = defaultExportPath(t.id, s, t)
+    const d = defaultExportPath(templateId, s, f)
     abs = d.abs
     fellBack = d.fellBack
   }
@@ -222,9 +240,9 @@ export async function exportPackages(packageNos: string[], templateId: number | 
 
   const bundledCount = rows.filter((r) => r.bundled).length
   const poCount = rows.reduce((a, r) => a + r.productOrderIds.length, 0)
-  const memo = `${t.name} 양식, ${rows.length}건${bundledCount ? `, 합포장 ${bundledCount}건` : ''}${excludedCancel ? `, 취소요청 제외 ${excludedCancel}건` : ''}`
+  const memo = `${t ? `${t.name} 양식` : `송장 입력 엑셀(${carrierLabel(f.carrier)} 기본)`}, ${rows.length}건${bundledCount ? `, 합포장 ${bundledCount}건` : ''}${excludedCancel ? `, 취소요청 제외 ${excludedCancel}건` : ''}`
   const excludedPo = all.filter((r) => r.cancelRequested).reduce((a, r) => a + r.productOrderIds.length, 0)
-  const jobId = startJob('EXPORT', { total: poCount + excludedPo, totalPackages: rows.length + excludedCancel, memo, file: rel, meta: { templateId: t.id, carrier: t.carrier, fileType: t.fileType } })
+  const jobId = startJob('EXPORT', { total: poCount + excludedPo, totalPackages: rows.length + excludedCancel, memo, file: rel, meta: { templateId: t?.id ?? null, carrier: f.carrier, fileType: f.fileType, self: !t } })
 
   const now = nowIso()
   tx(() => {
@@ -233,7 +251,7 @@ export async function exportPackages(packageNos: string[], templateId: number | 
          export_box_qty = box_qty, export_template_id = ?, needs_reexport = 0
        WHERE package_no = ?`
     )
-    for (const r of rows) st.run(t.carrier, rel, now, t.id, r.packageNo)
+    for (const r of rows) st.run(f.carrier, rel, now, t?.id ?? null, r.packageNo)
   })
   const items: JobItemInput[] = [
     ...rows.flatMap((r) => r.productOrderIds.map((po): JobItemInput => ({ productOrderId: po, packageNo: r.packageNo, result: 'success', message: fileName }))),

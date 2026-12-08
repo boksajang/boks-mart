@@ -208,3 +208,15 @@
   overflow-wrap: anywhere;
 }
 .st-label-warn { padding: 8px 12px; gap: 8px; font-size: 12.5px; max-width: 520px; }
+
+/* 계약 택배사 없음 안내 */
+.st-row.st-row-full { display: block; }
+.guide-box { border: 1px solid color-mix(in srgb, var(--info-fg, #3b82f6) 30%, var(--border)); background: var(--info-tint); border-radius: var(--radius); padding: 12px 14px; line-height: 1.55; font-size: 0.9rem; color: var(--text-2); min-width: 0; }
+.guide-box-head { display: flex; align-items: center; gap: 6px; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+.guide-box p { margin: 0 0 6px; }
+.guide-box p:last-child { margin-bottom: 0; }
+.guide-box ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 3px; }
+.guide-box-notes { margin: 8px 0 0; padding: 8px 0 0 18px; border-top: 1px dashed color-mix(in srgb, var(--info-fg, #3b82f6) 30%, var(--border)); color: var(--text-3); font-size: 0.86rem; display: flex; flex-direction: column; gap: 2px; }
+.wz-self { display: flex; flex-wrap: wrap; gap: 4px; padding: 12px; border-radius: var(--radius-l); border: 1px solid var(--border); background: var(--surface-sunken); }
+.wz-self-col { padding: 4px 9px; border-radius: 4px; background: #1f2a44; color: #fff; font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+.wz-self-col.input { background: #2f6fd6; }
